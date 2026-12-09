@@ -9,8 +9,8 @@
   tool/.style={box, fill=red!8, draw=red!60!black, thick},
   arr/.style={-{Stealth[length=2mm]}, thick}]
 \node[box] (q) {Problem\\(text + unit)};
-\node[box, right=of q] (plan) {\textbf{Think + plan}\\formula; JSON of\\knowns, units, limits};
-\node[box, right=of plan] (solve) {\textbf{Solve} (SymPy)\\function\\\texttt{answer(...)}};
+\node[box, right=of q] (plan) {\textbf{Solve + plan}\\boxed answer; JSON of\\knowns, units, limits};
+\node[box, right=of plan] (solve) {\textbf{Formula} (SymPy)\\function\\\texttt{answer(...)}};
 \node[tool, below=7mm of solve, xshift=-14mm] (dim) {Dimension\\check};
 \node[tool, right=3mm of dim] (lim) {Limit\\check};
 \node[box, below=7mm of plan, xshift=-6mm] (rev) {\textbf{Revise}\\from tool report\\($\le 2$ times)};
@@ -31,9 +31,11 @@
 \end{figure}
 
 \subsection{Agent}
-One frozen model runs a think--plan--solve--check--revise loop (Fig.~\ref{fig:agent}), in the spirit of ReAct~\cite{yao2023react}. (1)~\emph{Think}: in a few sentences the model names the principles that apply and derives the result as a formula in symbols. (2)~\emph{Plan}: it writes a JSON object listing every given quantity with its value and unit, the physical constants it will use, the target quantity and unit, the principles, and up to three limiting cases, each stating which symbol goes where (to $0$, $\infty$, a number or another symbol) and what the result should become. (3)~\emph{Solve}: it writes a Python function \texttt{answer(...)} whose parameters are plan symbols and which returns the result as a SymPy formula of them, with no numbers from the problem in it~\cite{chen2022pot}. The harness calls the function with SymPy symbols to obtain the symbolic result, substitutes the plan's values (converted to SI units) and converts the result to the requested unit. Plan symbols are predeclared, so a program that forgets to declare one still runs; angle conversions in the program are disabled because the harness already converts the plan's angles. A result with no symbols left (a plain number) is accepted as given in the target unit, but neither check can verify it. (4)~\emph{Check}: both tools run on the symbolic result. (5)~\emph{Answer} if the enabled checks pass; otherwise the tool reports go back to the model, which may revise its reasoning, plan and program at most twice.
+One frozen model runs a solve--formalise--check--revise loop (Fig.~\ref{fig:agent}), in the spirit of ReAct~\cite{yao2023react}. (1)~\emph{Solve}: the model solves the problem step by step, as in chain of thought, and boxes a numerical answer. (2)~\emph{Plan}: it writes a JSON object listing every given quantity with its value and unit, the physical constants it used, the target quantity and unit, and up to three limiting cases, each stating which symbol goes where (to $0$, $\infty$, a number or another symbol) and what the result should become. (3)~\emph{Formula}: it writes a Python function \texttt{answer(...)} whose parameters are plan symbols and which returns its result as a SymPy formula of them, with no numbers from the problem in it~\cite{chen2022pot}. (4)~\emph{Check}: the harness calls the function with SymPy symbols to obtain the symbolic result and runs the two physics checks on it; it also substitutes the plan's values (converted to SI units), converts the result to the requested unit and compares it with the boxed answer. (5)~\emph{Answer} if the formula reproduces the boxed answer (within 1\%) and the enabled checks pass; otherwise all tool reports go back to the model, which may revise its solution, plan and formula at most twice.
 
-\textbf{Answer selection.} A revision replaces the current answer only if the enabled tools vouch for it more strongly: attempts are ranked by whether they produced a number, then whether they pass the dimension check, then the limit check, then whether they ran without errors; ties keep the earlier answer. A revision prompted by a false alarm therefore cannot overwrite a first answer that the tools rate equally. If no attempt passes, the agent answers with its best-ranked attempt and flags the answer, which allows an abstaining variant to be scored from the same traces.
+The formula makes the solution checkable: units and limits can be tested on a symbolic expression but not on a number, and the consistency test ensures that the checks speak about the answer actually given. Plan symbols are predeclared, so a program that forgets to declare one still runs; angle conversions in the program are disabled because the harness already converts the plan's angles. A formula with no symbols left (a plain number) cannot be checked.
+
+\textbf{Answer selection.} A revision replaces the current answer only if the tools vouch for it more strongly. A check counts for an attempt only if its formula reproduces its boxed answer; attempts are then ranked by whether they produced an answer, pass the dimension check, pass the limit check, and have a reproducing formula. Ties keep the earlier answer, so a revision prompted by a false alarm cannot overwrite a first answer that the tools rate equally. If no attempt passes, the agent answers with its best-ranked attempt and flags the answer, which allows an abstaining variant to be scored from the same traces.
 
 \subsection{Tools}
 \textbf{Dimension check.} Every symbol carries the dimension of its declared unit, represented as a vector of exponents over the seven SI base dimensions (rational exponents allow square roots). The checker walks the expression tree and enforces three rules: all terms of a sum have the same dimension; arguments of $\sin$, $\exp$, $\log$ and other transcendental functions are dimensionless, as are exponents; and the result has the dimension of the target unit. Each violation is reported in words, for example ``sum is not homogeneous: $v$ has [L T$^{-1}$] but $g$ has [L T$^{-2}$]''.
@@ -45,7 +47,7 @@ One frozen model runs a think--plan--solve--check--revise loop (Fig.~\ref{fig:ag
 \textbf{Rationale.} Both checks are necessary, not sufficient, conditions for correctness, and they are independent of the model's opinion of its own answer. Their value is not built into the harness, however: the agent must declare correct units and sensible limits, so whether the checks fire on real errors is an empirical question.
 
 \subsection{Compared conditions}
-Table~\ref{tab:conditions} lists the conditions. All share the model, the problems, the grader and the token accounting. B1's number of samples $k$ is fixed on the development set so that B1 uses about as many tokens per problem as P. P-D and P-L enable only one of the two checks; both checks still run in every agent condition and are logged, so the detection statistics of Section~\ref{sec:results} are computed on the first attempt of each condition.
+Table~\ref{tab:conditions} lists the conditions. All share the model, the problems, the grader and the token accounting. B1's number of samples $k$ is fixed on the development set so that B1 uses about as many tokens per problem as P. P-D and P-L enable only one of the two physics checks, and P-0 neither: it keeps the solve--formalise loop and the consistency test, so P versus P-0 isolates what the two physics checks add. Both checks still run in every agent condition and are logged, so the detection statistics of Section~\ref{sec:results} are computed on the first attempt of each condition.
 
 \begin{table}[t]
 \centering
@@ -65,6 +67,7 @@ B4 & B3 + re-derivation, compare & Python & generic check \\
 P & Proposed agent & Python + both & the intervention \\
 P-D & Dimension check only & Python + one & check's share \\
 P-L & Limit check only & Python + one & check's share \\
+P-0 & Agent, no physics check & Python & loop without checks \\
 \bottomrule
 \end{tabular}
 \end{table}
