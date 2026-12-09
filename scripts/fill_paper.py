@@ -15,7 +15,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAMES = {"B0": "BZero", "B1": "BOne", "B2": "BTwo", "B3": "BThree", "B4": "BFour",
-         "P": "P", "P-D": "PD", "P-L": "PL"}
+         "P": "P", "P-D": "PD", "P-L": "PL", "P-0": "PZero"}
 
 
 def pct(x: float) -> str:
@@ -57,13 +57,35 @@ def main(results: str) -> None:
         macros[f"Harm{n}"] = str(st["harm"])
         macros[f"Coverage{n}"] = pct(st["coverage"])
         macros[f"SelAcc{n}"] = pct(st["selective_acc"]) if st["selective_acc"] == st["selective_acc"] else "n/a"
-        for label, key in [("dimension check", "Dim"), ("limit check", "Lim"), ("either check", "Any")]:
+        macros[f"Changed{n}"] = str(st.get("answer_changed", "n/a"))
+        macros[f"LaterRight{n}"] = str(st.get("later_right", "n/a"))
+        macros[f"BaseErr{n}"] = pct(st["base_error_rate"]) if "base_error_rate" in st else "n/a"
+        macros[f"Agree{n}"] = pct(st["agree"]) if st.get("agree") == st.get("agree") else "n/a"
+        macros[f"Plain{n}"] = pct(st["plain"]) if st.get("plain") == st.get("plain") else "n/a"
+        macros[f"NUsable{n}"] = str(round(st["answered"] * test["n"]))
+        for label, key in [("dimension check", "Dim"), ("limit check", "Lim"), ("either check", "Any"),
+                           ("formula mismatch", "Mis"), ("any signal", "Sig")]:
             d = st["detectors"].get(label)
             if not d:
                 continue
             macros[f"Fire{key}{n}"] = pct(d["fire_rate"])
             macros[f"Prec{key}{n}"] = pct(d["precision"]) if d["precision"] == d["precision"] else "n/a"
             macros[f"Rec{key}{n}"] = pct(d["recall"]) if d["recall"] == d["recall"] else "n/a"
+            lift = d.get("lift", float("nan"))
+            macros[f"Lift{key}{n}"] = f"{lift:.2f}" if lift == lift else "n/a"
+    for name, accs in test.get("tolerance", {}).items():
+        n = NAMES.get(name)
+        if n:
+            macros[f"AccTwo{n}"] = pct(accs["2"])
+            macros[f"AccFive{n}"] = pct(accs["5"])
+    dev_path = os.path.join(results, "dev", "stats.json")
+    if os.path.exists(dev_path):
+        dev = json.load(open(dev_path))
+        for name, s in dev["summary"].items():
+            n = NAMES.get(name)
+            if n:
+                macros[f"DevAcc{n}"] = pct(s["acc"])
+                macros[f"DevTok{n}"] = f"{s['tokens']:,.0f}"
     k_path = os.path.join(results, "k.json")
     if os.path.exists(k_path):
         macros["KSamples"] = str(json.load(open(k_path))["k"])
