@@ -53,9 +53,23 @@ def msgs(user: str, history: list | None = None) -> list[dict]:
         {"role": "user", "content": user}]
 
 
-def code_block(text: str, lang: str) -> str | None:
+def code_block(text: str, lang: str, must_match: str | None = None) -> str | None:
+    """The last ```lang block of a reply.
+
+    With `must_match` (a regex), the last block that matches it. Models often add a
+    second ```python block that only holds the printed output ("104.3"), so the program
+    is the last block that prints (PoT) or defines answer_expr (agent).
+    """
     blocks = re.findall(rf"```{lang}\s*\n(.*?)```", text, re.DOTALL)
+    if must_match:
+        good = [b for b in blocks if re.search(must_match, b)]
+        if good:
+            return good[-1]
     return blocks[-1] if blocks else None
+
+
+PRINTS = r"\bprint\s*\("
+DEFINES_ANSWER = r"\banswer_expr\s*="
 
 
 def last_number_in(stdout: str) -> float | None:
@@ -147,7 +161,7 @@ def self_refine(items, llm, rounds=2, max_tokens=1536):
 
 # ---------------------------------------------------------------- B3, B4
 def _run_pot(text):
-    code = code_block(text, "python")
+    code = code_block(text, "python", PRINTS)
     if code is None:
         return None, None, "no python block"
     res = run_python(code)
@@ -182,7 +196,7 @@ def pot_verify(items, llm, max_tokens=1536):
         if value_a is None:
             rec["pred"] = fmt(value_b)
         elif value_b is not None and not numbers_match(value_b, value_a):
-            code_a = code_block(rec["trace"][0]["text"], "python")
+            code_a = code_block(rec["trace"][0]["text"], "python", PRINTS)
             disagree.append((idx, code_a, value_a, code_b, value_b))
     prompts = [msgs(P.POT_COMPARE.format(problem=P.problem_block(items[i]), code_a=ca,
                                          out_a=va, code_b=cb, out_b=vb))
@@ -267,7 +281,7 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
     except Exception as exc:
         out["errors"].append(f"could not read the JSON plan: {exc}")
         return out
-    code = code_block(text, "python")
+    code = code_block(text, "python", DEFINES_ANSWER)
     if code is None:
         out["errors"].append("no ```python block found")
         return out
