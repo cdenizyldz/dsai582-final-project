@@ -171,7 +171,7 @@ def plot(summary, path):
     fig.savefig(path, dpi=200)
 
 
-def export_errors(split_dir, n_max=60):
+def export_errors(split_dir, n_max=120):
     runs = load(split_dir)
     b0, p = runs.get("B0"), runs.get("P")
     rows = []

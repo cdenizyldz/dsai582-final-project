@@ -57,7 +57,7 @@ def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS) -> list[di
     return pool
 
 
-def split(pool: list[dict], n_dev: int = 64, n_test: int = 160, seed: int = SEED):
+def split(pool: list[dict], n_dev: int = 64, n_test: int = 256, seed: int = SEED):
     """Stratified by subject: each subject contributes in proportion to its size."""
     rng = random.Random(seed)
     by_subject = defaultdict(list)

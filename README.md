@@ -24,7 +24,7 @@ The harness substitutes the plan's values (converted to SI with pint) into `answ
 |---|---|---|
 | B0 | chain of thought, one call | `methods.chain_of_thought` |
 | B1 | self-consistency, k samples, k matched to P's tokens | `methods.self_consistency` |
-| B2 | self-refine, two rounds (implemented, optional) | `methods.self_refine` |
+| B2 | self-refine, two rounds | `methods.self_refine` |
 | B3 | program of thoughts, run once | `methods.program_of_thoughts` |
 | B4 | B3 + independent re-derivation + comparison | `methods.pot_verify` |
 | P / P-D / P-L | agent with both checks / dimension only / limits only | `methods.agent` |
@@ -33,7 +33,7 @@ All conditions share the model, problems, grader and token accounting.
 
 ## Data and grading
 
-UGPhysics (Xu et al., ICML 2025): English, single numerical answer, from Classical Mechanics, Theoretical Mechanics, Thermodynamics, Classical Electromagnetism and Electrodynamics. A stratified random split (seed 2026705036) gives 64 development and 160 test problems. The grader (`physcheck/grader.py`) accepts an answer within 1 % relative error.
+UGPhysics (Xu et al., ICML 2025): English, single numerical answer, from Classical Mechanics, Theoretical Mechanics, Thermodynamics, Classical Electromagnetism and Electrodynamics. A stratified random split (seed 2026705036) gives 64 development and 256 test problems. The grader (`physcheck/grader.py`) accepts an answer within 1 % relative error.
 
 ## Run it
 

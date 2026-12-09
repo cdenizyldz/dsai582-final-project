@@ -76,7 +76,7 @@ def main():
     p.add_argument("--data-dir", default="data")
     p.add_argument("--answer-types", default="NV")
     p.add_argument("--n-dev", type=int, default=64)
-    p.add_argument("--n-test", type=int, default=160)
+    p.add_argument("--n-test", type=int, default=256)
     r = sub.add_parser("run")
     r.add_argument("--split", default="dev")
     r.add_argument("--methods", default="B0,B3,P")
