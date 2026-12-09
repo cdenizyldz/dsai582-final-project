@@ -1,0 +1,565 @@
+{
+  "summary": {
+    "B0": {
+      "acc": 0.3125,
+      "lo": 0.203125,
+      "hi": 0.4375,
+      "tokens": 857.875,
+      "gen_tokens": 675.765625,
+      "calls": 1.0,
+      "seconds": 1.517400972545147,
+      "n": 64,
+      "no_answer": 0.03125
+    },
+    "B1": {
+      "acc": 0.34375,
+      "lo": 0.234375,
+      "hi": 0.453125,
+      "tokens": 6968.5,
+      "gen_tokens": 5511.625,
+      "calls": 8.0,
+      "seconds": 9.996531203389168,
+      "n": 64,
+      "no_answer": 0.0
+    },
+    "B2": {
+      "acc": 0.265625,
+      "lo": 0.15625,
+      "hi": 0.375,
+      "tokens": 1939.796875,
+      "gen_tokens": 728.0,
+      "calls": 2.03125,
+      "seconds": 2.5317471772432327,
+      "n": 64,
+      "no_answer": 0.03125
+    },
+    "B3": {
+      "acc": 0.140625,
+      "lo": 0.0625,
+      "hi": 0.234375,
+      "tokens": 510.15625,
+      "gen_tokens": 317.046875,
+      "calls": 1.0,
+      "seconds": 1.4285608157515526,
+      "n": 64,
+      "no_answer": 0.21875
+    },
+    "B4": {
+      "acc": 0.21875,
+      "lo": 0.125,
+      "hi": 0.328125,
+      "tokens": 1947.5,
+      "gen_tokens": 1300.0,
+      "calls": 2.40625,
+      "seconds": 4.682325031608343,
+      "n": 64,
+      "no_answer": 0.078125
+    },
+    "P-0": {
+      "acc": 0.25,
+      "lo": 0.140625,
+      "hi": 0.359375,
+      "tokens": 5372.140625,
+      "gen_tokens": 1951.828125,
+      "calls": 2.203125,
+      "seconds": 15.131773937493563,
+      "n": 64,
+      "no_answer": 0.03125
+    },
+    "P-D": {
+      "acc": 0.25,
+      "lo": 0.15585937500000013,
+      "hi": 0.359375,
+      "tokens": 6246.703125,
+      "gen_tokens": 2264.65625,
+      "calls": 2.40625,
+      "seconds": 18.47562175616622,
+      "n": 64,
+      "no_answer": 0.046875
+    },
+    "P-L": {
+      "acc": 0.25,
+      "lo": 0.15625,
+      "hi": 0.359375,
+      "tokens": 7061.109375,
+      "gen_tokens": 2438.109375,
+      "calls": 2.734375,
+      "seconds": 21.682104486972094,
+      "n": 64,
+      "no_answer": 0.046875
+    },
+    "P": {
+      "acc": 0.28125,
+      "lo": 0.171875,
+      "hi": 0.390625,
+      "tokens": 7109.1875,
+      "gen_tokens": 2435.9375,
+      "calls": 2.734375,
+      "seconds": 22.15770995616913,
+      "n": 64,
+      "no_answer": 0.046875
+    }
+  },
+  "paired": [
+    {
+      "baseline": "B0",
+      "diff": -0.03125,
+      "lo": -0.140625,
+      "hi": 0.078125,
+      "only_P": 6,
+      "only_base": 8,
+      "p": 0.79052734375,
+      "p_holm": 1.0
+    },
+    {
+      "baseline": "B1",
+      "diff": -0.0625,
+      "lo": -0.15625,
+      "hi": 0.03125,
+      "only_P": 3,
+      "only_base": 7,
+      "p": 0.34375,
+      "p_holm": 1.0
+    },
+    {
+      "baseline": "B2",
+      "diff": 0.015625,
+      "lo": -0.09375,
+      "hi": 0.125,
+      "only_P": 7,
+      "only_base": 6,
+      "p": 1.0,
+      "p_holm": 1.0
+    },
+    {
+      "baseline": "B3",
+      "diff": 0.140625,
+      "lo": 0.046875,
+      "hi": 0.234375,
+      "only_P": 10,
+      "only_base": 1,
+      "p": 0.01171875,
+      "p_holm": 0.05859375
+    },
+    {
+      "baseline": "B4",
+      "diff": 0.0625,
+      "lo": -0.046875,
+      "hi": 0.171875,
+      "only_P": 8,
+      "only_base": 4,
+      "p": 0.3876953125,
+      "p_holm": 1.0
+    }
+  ],
+  "agents": {
+    "P-0": {
+      "first_acc": 0.25,
+      "answered": 0.671875,
+      "agree": 0.5581395348837209,
+      "plain": 0.046511627906976744,
+      "no_boxed": 5,
+      "unusable": {
+        "formula keeps symbols without a value": 7,
+        "formula code indented (IndentationError)": 6,
+        "no readable JSON plan": 3,
+        "plan value not a number": 2,
+        "formula program failed": 2,
+        "unit not readable": 1
+      },
+      "detectors": {
+        "dimension check": {
+          "fire_rate": 0.23255813953488372,
+          "precision": 0.7,
+          "recall": 0.21875,
+          "fired": 10.0,
+          "wrong": 32.0,
+          "lift": 0.9406249999999999,
+          "lift_lo": 0.5459313725490196,
+          "lift_hi": 1.2797619047619047,
+          "fire_on_right": 0.2727272727272727
+        },
+        "limit check": {
+          "fire_rate": 0.7441860465116279,
+          "precision": 0.71875,
+          "recall": 0.71875,
+          "fired": 32.0,
+          "wrong": 32.0,
+          "lift": 0.9658203125,
+          "lift_lo": 0.8609566184649612,
+          "lift_hi": 1.073083778966132,
+          "fire_on_right": 0.8181818181818182
+        },
+        "either check": {
+          "fire_rate": 0.7906976744186046,
+          "precision": 0.7352941176470589,
+          "recall": 0.78125,
+          "fired": 34.0,
+          "wrong": 32.0,
+          "lift": 0.9880514705882354,
+          "lift_lo": 0.8975332068311197,
+          "lift_hi": 1.0858585858585859,
+          "fire_on_right": 0.8181818181818182
+        },
+        "formula mismatch": {
+          "fire_rate": 0.4418604651162791,
+          "precision": 0.8421052631578947,
+          "recall": 0.5,
+          "fired": 19.0,
+          "wrong": 32.0,
+          "lift": 1.131578947368421,
+          "lift_lo": 0.9406249999999999,
+          "lift_hi": 1.3616666666666666,
+          "fire_on_right": 0.2727272727272727
+        },
+        "any signal": {
+          "fire_rate": 0.8372093023255814,
+          "precision": 0.75,
+          "recall": 0.84375,
+          "fired": 36.0,
+          "wrong": 32.0,
+          "lift": 1.0078125,
+          "lift_lo": 0.9307359307359307,
+          "lift_hi": 1.1014778325123153,
+          "fire_on_right": 0.8181818181818182
+        }
+      },
+      "same_first_pred_as_B0": 18,
+      "same_first_as_P": 32,
+      "final_differs_from_P": 12,
+      "revision_replies": 77,
+      "identical_revisions": 38,
+      "revised": 41,
+      "repair": 0,
+      "harm": 0,
+      "answer_changed": 5,
+      "later_right": 1,
+      "base_error_rate": 0.7441860465116279,
+      "coverage": 0.4375,
+      "selective_acc": 0.32142857142857145,
+      "selective_n": 28,
+      "selective_lo": 0.1793304754342074,
+      "selective_hi": 0.5066149544436882,
+      "acc": 0.25
+    },
+    "P-D": {
+      "first_acc": 0.25,
+      "answered": 0.65625,
+      "agree": 0.5476190476190477,
+      "plain": 0.07142857142857142,
+      "no_boxed": 5,
+      "unusable": {
+        "formula code indented (IndentationError)": 6,
+        "formula keeps symbols without a value": 6,
+        "no readable JSON plan": 4,
+        "formula program failed": 4,
+        "plan value not a number": 2
+      },
+      "detectors": {
+        "dimension check": {
+          "fire_rate": 0.2619047619047619,
+          "precision": 0.7272727272727273,
+          "recall": 0.25806451612903225,
+          "fired": 11.0,
+          "wrong": 31.0,
+          "lift": 0.9853372434017595,
+          "lift_lo": 0.6436576354679803,
+          "lift_hi": 1.3034482758620691,
+          "fire_on_right": 0.2727272727272727
+        },
+        "limit check": {
+          "fire_rate": 0.6190476190476191,
+          "precision": 0.6923076923076923,
+          "recall": 0.5806451612903226,
+          "fired": 26.0,
+          "wrong": 31.0,
+          "lift": 0.9379652605459057,
+          "lift_lo": 0.7798408488063661,
+          "lift_hi": 1.0781718749999993,
+          "fire_on_right": 0.7272727272727273
+        },
+        "either check": {
+          "fire_rate": 0.7619047619047619,
+          "precision": 0.71875,
+          "recall": 0.7419354838709677,
+          "fired": 32.0,
+          "wrong": 31.0,
+          "lift": 0.9737903225806451,
+          "lift_lo": 0.8692810457516339,
+          "lift_hi": 1.0745606229143487,
+          "fire_on_right": 0.8181818181818182
+        },
+        "formula mismatch": {
+          "fire_rate": 0.4523809523809524,
+          "precision": 0.8421052631578947,
+          "recall": 0.5161290322580645,
+          "fired": 19.0,
+          "wrong": 31.0,
+          "lift": 1.1409168081494057,
+          "lift_lo": 0.9545169436298468,
+          "lift_hi": 1.373076923076923,
+          "fire_on_right": 0.2727272727272727
+        },
+        "any signal": {
+          "fire_rate": 0.8095238095238095,
+          "precision": 0.7352941176470589,
+          "recall": 0.8064516129032258,
+          "fired": 34.0,
+          "wrong": 31.0,
+          "lift": 0.9962049335863378,
+          "lift_lo": 0.9051724137931034,
+          "lift_hi": 1.0914281997918829,
+          "fire_on_right": 0.8181818181818182
+        }
+      },
+      "same_first_pred_as_B0": 20,
+      "same_first_as_P": 30,
+      "final_differs_from_P": 11,
+      "revision_replies": 90,
+      "identical_revisions": 47,
+      "revised": 47,
+      "repair": 0,
+      "harm": 0,
+      "answer_changed": 6,
+      "later_right": 0,
+      "base_error_rate": 0.7380952380952381,
+      "coverage": 0.328125,
+      "selective_acc": 0.38095238095238093,
+      "selective_n": 21,
+      "selective_lo": 0.20750767797982506,
+      "selective_hi": 0.5912170418449848,
+      "acc": 0.25
+    },
+    "P-L": {
+      "first_acc": 0.25,
+      "answered": 0.71875,
+      "agree": 0.5652173913043478,
+      "plain": 0.08695652173913043,
+      "no_boxed": 5,
+      "unusable": {
+        "formula code indented (IndentationError)": 5,
+        "formula keeps symbols without a value": 5,
+        "no readable JSON plan": 3,
+        "formula program failed": 3,
+        "plan value not a number": 2
+      },
+      "detectors": {
+        "dimension check": {
+          "fire_rate": 0.2608695652173913,
+          "precision": 0.6666666666666666,
+          "recall": 0.24242424242424243,
+          "fired": 12.0,
+          "wrong": 33.0,
+          "lift": 0.9292929292929293,
+          "lift_lo": 0.5665024630541872,
+          "lift_hi": 1.239057239057239,
+          "fire_on_right": 0.3076923076923077
+        },
+        "limit check": {
+          "fire_rate": 0.7608695652173914,
+          "precision": 0.6857142857142857,
+          "recall": 0.7272727272727273,
+          "fired": 35.0,
+          "wrong": 33.0,
+          "lift": 0.9558441558441559,
+          "lift_lo": 0.8455882352941178,
+          "lift_hi": 1.054873054873055,
+          "fire_on_right": 0.8461538461538461
+        },
+        "either check": {
+          "fire_rate": 0.8478260869565217,
+          "precision": 0.6923076923076923,
+          "recall": 0.8181818181818182,
+          "fired": 39.0,
+          "wrong": 33.0,
+          "lift": 0.9650349650349651,
+          "lift_lo": 0.887719298245614,
+          "lift_hi": 1.0333761232349166,
+          "fire_on_right": 0.9230769230769231
+        },
+        "formula mismatch": {
+          "fire_rate": 0.43478260869565216,
+          "precision": 0.85,
+          "recall": 0.5151515151515151,
+          "fired": 20.0,
+          "wrong": 33.0,
+          "lift": 1.1848484848484848,
+          "lift_lo": 0.9857142857142857,
+          "lift_hi": 1.4375,
+          "fire_on_right": 0.23076923076923078
+        },
+        "any signal": {
+          "fire_rate": 0.8913043478260869,
+          "precision": 0.7073170731707317,
+          "recall": 0.8787878787878788,
+          "fired": 41.0,
+          "wrong": 33.0,
+          "lift": 0.9859571322985957,
+          "lift_lo": 0.9256965944272446,
+          "lift_hi": 1.0471864359669232,
+          "fire_on_right": 0.9230769230769231
+        }
+      },
+      "same_first_pred_as_B0": 20,
+      "same_first_as_P": 38,
+      "final_differs_from_P": 9,
+      "revision_replies": 111,
+      "identical_revisions": 53,
+      "revised": 56,
+      "repair": 0,
+      "harm": 0,
+      "answer_changed": 6,
+      "later_right": 0,
+      "base_error_rate": 0.717391304347826,
+      "coverage": 0.15625,
+      "selective_acc": 0.4,
+      "selective_n": 10,
+      "selective_lo": 0.16817758120350967,
+      "selective_hi": 0.6873304525498135,
+      "acc": 0.25
+    },
+    "P": {
+      "first_acc": 0.28125,
+      "answered": 0.625,
+      "agree": 0.575,
+      "plain": 0.075,
+      "no_boxed": 5,
+      "unusable": {
+        "formula keeps symbols without a value": 7,
+        "formula code indented (IndentationError)": 6,
+        "no readable JSON plan": 4,
+        "formula program failed": 4,
+        "plan value not a number": 3
+      },
+      "detectors": {
+        "dimension check": {
+          "fire_rate": 0.225,
+          "precision": 0.6666666666666666,
+          "recall": 0.21428571428571427,
+          "fired": 9.0,
+          "wrong": 28.0,
+          "lift": 0.9523809523809524,
+          "lift_lo": 0.4938271604938271,
+          "lift_hi": 1.352657004830918,
+          "fire_on_right": 0.25
+        },
+        "limit check": {
+          "fire_rate": 0.65,
+          "precision": 0.6153846153846154,
+          "recall": 0.5714285714285714,
+          "fired": 26.0,
+          "wrong": 28.0,
+          "lift": 0.8791208791208792,
+          "lift_lo": 0.7054673721340388,
+          "lift_hi": 1.0138415815133905,
+          "fire_on_right": 0.8333333333333334
+        },
+        "either check": {
+          "fire_rate": 0.75,
+          "precision": 0.6666666666666666,
+          "recall": 0.7142857142857143,
+          "fired": 30.0,
+          "wrong": 28.0,
+          "lift": 0.9523809523809524,
+          "lift_lo": 0.8275862068965517,
+          "lift_hi": 1.0648148148148147,
+          "fire_on_right": 0.8333333333333334
+        },
+        "formula mismatch": {
+          "fire_rate": 0.425,
+          "precision": 0.8235294117647058,
+          "recall": 0.5,
+          "fired": 17.0,
+          "wrong": 28.0,
+          "lift": 1.1764705882352942,
+          "lift_lo": 0.9467455621301776,
+          "lift_hi": 1.4583333333333335,
+          "fire_on_right": 0.25
+        },
+        "any signal": {
+          "fire_rate": 0.8,
+          "precision": 0.6875,
+          "recall": 0.7857142857142857,
+          "fired": 32.0,
+          "wrong": 28.0,
+          "lift": 0.9821428571428572,
+          "lift_lo": 0.87773485691172,
+          "lift_hi": 1.0845591250854405,
+          "fire_on_right": 0.8333333333333334
+        }
+      },
+      "same_first_pred_as_B0": 19,
+      "revision_replies": 111,
+      "identical_revisions": 55,
+      "revised": 56,
+      "repair": 0,
+      "harm": 0,
+      "answer_changed": 5,
+      "later_right": 0,
+      "base_error_rate": 0.7,
+      "coverage": 0.15625,
+      "selective_acc": 0.3,
+      "selective_n": 10,
+      "selective_lo": 0.10778928748621183,
+      "selective_hi": 0.6032267800204347,
+      "acc": 0.28125
+    }
+  },
+  "n": 64,
+  "tolerance": {
+    "B0": {
+      "0.5": 0.296875,
+      "1": 0.3125,
+      "2": 0.34375,
+      "5": 0.375
+    },
+    "B1": {
+      "0.5": 0.34375,
+      "1": 0.34375,
+      "2": 0.375,
+      "5": 0.421875
+    },
+    "B2": {
+      "0.5": 0.25,
+      "1": 0.265625,
+      "2": 0.296875,
+      "5": 0.328125
+    },
+    "B3": {
+      "0.5": 0.140625,
+      "1": 0.140625,
+      "2": 0.15625,
+      "5": 0.1875
+    },
+    "B4": {
+      "0.5": 0.203125,
+      "1": 0.21875,
+      "2": 0.21875,
+      "5": 0.265625
+    },
+    "P-0": {
+      "0.5": 0.21875,
+      "1": 0.25,
+      "2": 0.25,
+      "5": 0.296875
+    },
+    "P-D": {
+      "0.5": 0.21875,
+      "1": 0.25,
+      "2": 0.25,
+      "5": 0.296875
+    },
+    "P-L": {
+      "0.5": 0.21875,
+      "1": 0.25,
+      "2": 0.25,
+      "5": 0.296875
+    },
+    "P": {
+      "0.5": 0.25,
+      "1": 0.28125,
+      "2": 0.28125,
+      "5": 0.328125
+    }
+  }
+}

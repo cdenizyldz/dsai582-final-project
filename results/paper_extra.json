@@ -1,0 +1,2 @@
+{"NPool": 366, "GPU": "NVIDIA T4", "NDev": 64, "NLabelled": 120, "NRelabel": 30, "NAudit": 100,
+ "AuditAgree": "\\textbf{[pending]}"}

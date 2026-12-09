@@ -1,0 +1,213 @@
+{
+  "method": "P",
+  "split": "dev",
+  "stored": {
+    "usable": 40,
+    "n": 64,
+    "base_error_rate": 0.7,
+    "detectors": {
+      "dimension check": {
+        "fire_rate": 0.225,
+        "precision": 0.6666666666666666,
+        "recall": 0.21428571428571427,
+        "fired": 9.0,
+        "wrong": 28.0,
+        "lift": 0.9523809523809524,
+        "lift_lo": 0.4938271604938271,
+        "lift_hi": 1.352657004830918,
+        "fire_on_right": 0.25
+      },
+      "limit check": {
+        "fire_rate": 0.65,
+        "precision": 0.6153846153846154,
+        "recall": 0.5714285714285714,
+        "fired": 26.0,
+        "wrong": 28.0,
+        "lift": 0.8791208791208792,
+        "lift_lo": 0.7054673721340388,
+        "lift_hi": 1.0138415815133905,
+        "fire_on_right": 0.8333333333333334
+      },
+      "either check": {
+        "fire_rate": 0.75,
+        "precision": 0.6666666666666666,
+        "recall": 0.7142857142857143,
+        "fired": 30.0,
+        "wrong": 28.0,
+        "lift": 0.9523809523809524,
+        "lift_lo": 0.8275862068965517,
+        "lift_hi": 1.0648148148148147,
+        "fire_on_right": 0.8333333333333334
+      },
+      "formula mismatch": {
+        "fire_rate": 0.425,
+        "precision": 0.8235294117647058,
+        "recall": 0.5,
+        "fired": 17.0,
+        "wrong": 28.0,
+        "lift": 1.1764705882352942,
+        "lift_lo": 0.9467455621301776,
+        "lift_hi": 1.4583333333333335,
+        "fire_on_right": 0.25
+      },
+      "any signal": {
+        "fire_rate": 0.8,
+        "precision": 0.6875,
+        "recall": 0.7857142857142857,
+        "fired": 32.0,
+        "wrong": 28.0,
+        "lift": 0.9821428571428572,
+        "lift_lo": 0.87773485691172,
+        "lift_hi": 1.0845591250854405,
+        "fire_on_right": 0.8333333333333334
+      }
+    },
+    "unusable": {
+      "formula keeps symbols without a value": 7,
+      "formula code indented (IndentationError)": 6,
+      "no readable JSON plan": 4,
+      "formula program failed": 4,
+      "plan value not a number": 3
+    }
+  },
+  "frozen": {
+    "usable": 40,
+    "n": 64,
+    "base_error_rate": 0.7,
+    "detectors": {
+      "dimension check": {
+        "fire_rate": 0.225,
+        "precision": 0.6666666666666666,
+        "recall": 0.21428571428571427,
+        "fired": 9.0,
+        "wrong": 28.0,
+        "lift": 0.9523809523809524,
+        "lift_lo": 0.4938271604938271,
+        "lift_hi": 1.352657004830918,
+        "fire_on_right": 0.25
+      },
+      "limit check": {
+        "fire_rate": 0.65,
+        "precision": 0.6153846153846154,
+        "recall": 0.5714285714285714,
+        "fired": 26.0,
+        "wrong": 28.0,
+        "lift": 0.8791208791208792,
+        "lift_lo": 0.7054673721340388,
+        "lift_hi": 1.0138415815133905,
+        "fire_on_right": 0.8333333333333334
+      },
+      "either check": {
+        "fire_rate": 0.75,
+        "precision": 0.6666666666666666,
+        "recall": 0.7142857142857143,
+        "fired": 30.0,
+        "wrong": 28.0,
+        "lift": 0.9523809523809524,
+        "lift_lo": 0.8275862068965517,
+        "lift_hi": 1.0648148148148147,
+        "fire_on_right": 0.8333333333333334
+      },
+      "formula mismatch": {
+        "fire_rate": 0.425,
+        "precision": 0.8235294117647058,
+        "recall": 0.5,
+        "fired": 17.0,
+        "wrong": 28.0,
+        "lift": 1.1764705882352942,
+        "lift_lo": 0.9467455621301776,
+        "lift_hi": 1.4583333333333335,
+        "fire_on_right": 0.25
+      },
+      "any signal": {
+        "fire_rate": 0.8,
+        "precision": 0.6875,
+        "recall": 0.7857142857142857,
+        "fired": 32.0,
+        "wrong": 28.0,
+        "lift": 0.9821428571428572,
+        "lift_lo": 0.87773485691172,
+        "lift_hi": 1.0845591250854405,
+        "fire_on_right": 0.8333333333333334
+      }
+    },
+    "unusable": {
+      "formula keeps symbols without a value": 7,
+      "formula code indented (IndentationError)": 6,
+      "no readable JSON plan": 4,
+      "formula program failed": 4,
+      "plan value not a number": 3
+    }
+  },
+  "fixed": {
+    "usable": 49,
+    "n": 64,
+    "base_error_rate": 0.7346938775510204,
+    "detectors": {
+      "dimension check": {
+        "fire_rate": 0.24489795918367346,
+        "precision": 0.8333333333333334,
+        "recall": 0.2777777777777778,
+        "fired": 12.0,
+        "wrong": 36.0,
+        "lift": 1.1342592592592593,
+        "lift_lo": 0.8483934169278997,
+        "lift_hi": 1.4411764705882353,
+        "fire_on_right": 0.15384615384615385
+      },
+      "limit check": {
+        "fire_rate": 0.673469387755102,
+        "precision": 0.6666666666666666,
+        "recall": 0.6111111111111112,
+        "fired": 33.0,
+        "wrong": 36.0,
+        "lift": 0.9074074074074073,
+        "lift_lo": 0.7724137931034483,
+        "lift_hi": 1.0153153153153154,
+        "fire_on_right": 0.8461538461538461
+      },
+      "either check": {
+        "fire_rate": 0.7755102040816326,
+        "precision": 0.7105263157894737,
+        "recall": 0.75,
+        "fired": 38.0,
+        "wrong": 36.0,
+        "lift": 0.9671052631578947,
+        "lift_lo": 0.8735125775885288,
+        "lift_hi": 1.0580423620025672,
+        "fire_on_right": 0.8461538461538461
+      },
+      "formula mismatch": {
+        "fire_rate": 0.40816326530612246,
+        "precision": 0.9,
+        "recall": 0.5,
+        "fired": 20.0,
+        "wrong": 36.0,
+        "lift": 1.2249999999999999,
+        "lift_lo": 1.0405118755118756,
+        "lift_hi": 1.4700921052631566,
+        "fire_on_right": 0.15384615384615385
+      },
+      "any signal": {
+        "fire_rate": 0.8367346938775511,
+        "precision": 0.7317073170731707,
+        "recall": 0.8333333333333334,
+        "fired": 41.0,
+        "wrong": 36.0,
+        "lift": 0.9959349593495934,
+        "lift_lo": 0.9219512195121952,
+        "lift_hi": 1.0769230769230769,
+        "fire_on_right": 0.8461538461538461
+      }
+    },
+    "unusable": {
+      "no readable JSON plan": 4,
+      "formula program failed": 4,
+      "formula keeps symbols without a value": 4,
+      "plan value not a number": 3
+    },
+    "passed": 8
+  },
+  "frozen_passed": 8,
+  "changed_status": 0
+}

@@ -1,0 +1,1 @@
+{"model": "Qwen/Qwen2.5-7B-Instruct-AWQ", "backend": "vllm", "split": "dev", "n": 64, "methods": "P", "python": "3.13.16", "time": "2026-12-09 01:18:33"}
