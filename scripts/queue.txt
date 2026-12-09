@@ -2,3 +2,4 @@
 # A line that already ran is skipped; to run it again, add a changed copy
 # (for example with "# again" at the end).
 bash scripts/stage.sh setup
+LAB=lab2 METHODS=P bash scripts/stage.sh lab

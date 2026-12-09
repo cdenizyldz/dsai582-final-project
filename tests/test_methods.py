@@ -63,10 +63,28 @@ def test_agent_symbol_names_and_missing_constant():
     att = evaluate_attempt(plan + code, item, True, True)
     assert att["passed"], att
     assert abs(att["value"] - 2e-6 * 500 / 1e-6) < 1e-6  # m = 1 mg -> a = 1000 m/s^2
-    # g used but never declared -> reported back, not silently filled in
-    code2 = "```python\nq, E, m, g = symbols('q E m g', positive=True)\nanswer_expr = q*E/m + g\n```"
+    # a symbol used but never declared is reported back ...
+    code2 = "```python\nq, E, m, k = symbols('q E m k', positive=True)\nanswer_expr = q*E/m + k\n```"
     att2 = evaluate_attempt(plan + code2, item, True, True)
     assert not att2["passed"] and any("no value" in e for e in att2["errors"])
+    # ... unless it is a well-known constant with an unambiguous name
+    code3 = "```python\nq, E, m, g = symbols('q E m g', positive=True)\nanswer_expr = q*E/m + g\n```"
+    att3 = evaluate_attempt(plan + code3, item, True, True)
+    assert att3["filled"] == ["g"] and abs(att3["value"] - (1000 + 9.8)) < 1e-6
+
+
+def test_agent_function_protocol():
+    from physcheck.methods import evaluate_attempt
+    # the function's parameters are plan symbols; g is used without being a parameter
+    code = ("```python\nimport sympy as sp\n\ndef answer(m1, m2):\n"
+            "    return (m1 - m2) * g / (m1 + m2)\n```")
+    att = evaluate_attempt(PLAN + code, ITEM, True, True)
+    assert att["passed"] and abs(att["value"] - 9.81 * 2 / 6) < 1e-9, att
+    # a plain number is taken as given in the target unit and cannot be checked
+    item = dict(ITEM, unit="km")
+    plain = PLAN.replace('"unit": "m/s^2"}', '"unit": "km"}') + "```python\ndef answer():\n    return 3.27\n```"
+    att = evaluate_attempt(plain, item, True, True)
+    assert att["plain"] and att["value"] == 3.27 and not att["passed"]
 
 
 def test_program_block_not_output_block():
@@ -94,3 +112,16 @@ def test_selection_keeps_first_answer_unless_tools_vouch_for_a_later_one():
     assert _rank(better, True, True) > _rank(first, True, True)
     # with only the dimension tool on, a limit pass is not a reason to switch
     assert not _rank(better, True, False) > _rank(first, True, False)
+
+
+def test_agent_angle_conversions_are_not_done_twice():
+    from physcheck.methods import evaluate_attempt
+    item = {"unit": "m", "problem": "", "subject": "x", "id": "a"}
+    plan = ('```json\n{"knowns": [{"symbol": "v", "value": 10, "unit": "m/s"},'
+            '{"symbol": "theta", "value": 30, "unit": "deg"}],'
+            '"constants": [{"symbol": "g", "value": 9.8, "unit": "m/s^2"}],'
+            '"target": {"symbol": "R", "unit": "m"}, "limits": []}\n```\n')
+    for body in ["v**2 * sp.sin(2 * sp.rad(theta)) / g", "v**2 * sp.sin(2 * theta) / g"]:
+        code = f"```python\nimport sympy as sp\ndef answer(v, theta, g):\n    return {body}\n```"
+        att = evaluate_attempt(plan + code, item, True, False)
+        assert abs(att["value"] - 100 * 0.8660254 / 9.8) < 1e-4, (body, att["value"])

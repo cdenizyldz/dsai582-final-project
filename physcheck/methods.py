@@ -21,8 +21,8 @@ from . import prompts as P
 import sympy
 
 from .grader import last_boxed, numbers_match, parse_number
-from .runner import AGENT_EPILOGUE, extract_agent_expr, run_python
-from .units import clean_unit, to_si
+from .runner import AGENT_EPILOGUE, agent_prologue, extract_agent_expr, run_python
+from .units import WELL_KNOWN, clean_unit, to_si
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKERS = min(8, os.cpu_count() or 2)  # tool calls of different problems run in parallel
@@ -69,7 +69,7 @@ def code_block(text: str, lang: str, must_match: str | None = None) -> str | Non
 
 
 PRINTS = r"\bprint\s*\("
-DEFINES_ANSWER = r"\banswer_expr\s*="
+DEFINES_ANSWER = r"\bdef\s+answer\s*\(|\banswer_expr\s*="
 
 
 def last_number_in(stdout: str) -> float | None:
@@ -237,6 +237,7 @@ def parse_plan(text: str) -> dict:
     if raw is None:
         raise ValueError("no JSON plan found")
     raw = re.sub(r"(?m)\s+//.*$", "", raw)            # // comments
+    raw = re.sub(r'\\(?![\\"/bfnrtu])', r"\\\\", raw)  # LaTeX such as \Delta in strings
     raw = re.sub(r",\s*([}\]])", r"\1", raw)         # trailing commas
 
     def evaluate(m):
@@ -272,55 +273,67 @@ def run_checks(payload: dict, timeout: float = 45.0) -> dict:
                 "lim": dict(failed, tool="limit_check")}
 
 
+def plan_quantities(plan: dict) -> tuple[dict, dict, list]:
+    """SI values and units of the plan's knowns and constants, plus problems to report.
+    An entry without a value (an unknown listed by mistake) is skipped."""
+    values, units, errors = {}, {}, []
+    for q in plan["constants"] + plan["knowns"]:
+        if not isinstance(q, dict) or "symbol" not in q or "value" not in q:
+            continue
+        name = str(q["symbol"]).strip()
+        try:
+            number = _number(q["value"])
+        except Exception:
+            errors.append(f"the value of {name} must be a number given in the problem or a known "
+                          f"constant, not {q['value']!r}; derive other quantities in the program")
+            continue
+        try:
+            values[name] = to_si(number, q.get("unit"))
+            units[name] = str(q.get("unit") or "1")
+        except Exception as exc:
+            errors.append(f"the unit of {name} ({q.get('unit')!r}) is not readable: {exc}")
+    return values, units, errors
+
+
 def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dict:
     """Run the agent's code and the checks on one reply.
 
-    Returns {"value", "expr", "errors": [...], "dim": report, "lim": report, "passed"}.
+    Returns {"value", "expr", "errors": [...], "dim": report, "lim": report, "passed", ...}.
     `errors` are execution problems (no plan, code crashed, leftover symbols).
     Both checks always run (for the analysis); only the enabled ones decide `passed`.
     """
-    out = {"value": None, "expr": None, "errors": [], "dim": None, "lim": None, "passed": False}
+    out = {"value": None, "expr": None, "errors": [], "dim": None, "lim": None,
+           "passed": False, "plain": False, "filled": []}
     try:
         plan = parse_plan(text)
     except Exception as exc:
         out["errors"].append(f"could not read the JSON plan: {exc}")
         return out
+    values, units, problems = plan_quantities(plan)
+    out["errors"] += problems
+    target = plan.get("target") if isinstance(plan.get("target"), dict) else {}
+    target_unit = clean_unit(item.get("unit")) or clean_unit(target.get("unit")) or "1"
     code = code_block(text, "python", DEFINES_ANSWER)
     if code is None:
         out["errors"].append("no ```python block found")
         return out
-    run = run_python(code, epilogue=AGENT_EPILOGUE)
+    degrees = ("deg", "degree", "degrees")
+    prologue = agent_prologue(values,
+                              angle_inputs=any(clean_unit(u) in degrees for u in units.values()),
+                              angle_target=target_unit in degrees)
+    run = run_python(code, epilogue=AGENT_EPILOGUE, prologue=prologue)
     result = extract_agent_expr(run["stdout"]) if run["ok"] else None
     if result is None:
         out["errors"].append("the program failed: " + (run["stderr"].strip()[-600:] or "no output"))
         return out
     out["expr"] = result["expr"]
-    if result.get("free_symbols") == []:
-        out["errors"].append(
-            f"answer_expr is a plain number ({result['expr'][:40]}): the program inserted values. "
-            "Remove the numbers and the .subs() calls and write answer_expr in terms of the "
-            "plan's symbols only; the tools insert the values.")
-
-    # symbol table from the plan (constants are not filled in silently: an
-    # undeclared symbol is reported back to the agent)
-    values, units = {}, {}
-    for q in plan["constants"] + plan["knowns"]:
-        try:
-            name = str(q["symbol"])
-            try:
-                number = _number(q["value"])
-            except Exception:
-                out["errors"].append(
-                    f"the value of {name} must be a number given in the problem or a known "
-                    f"constant, not {q['value']!r}; derive other quantities in the program")
-                continue
-            values[name] = to_si(number, q.get("unit"))
-            units[name] = str(q.get("unit") or "1")
-        except Exception as exc:
-            out["errors"].append(f"cannot read the quantity {q}: {exc}")
-    target = plan.get("target") if isinstance(plan.get("target"), dict) else {}
-    target_unit = clean_unit(item.get("unit")) or target.get("unit") or "1"
-
+    out["plain"] = result.get("free_symbols") == []
+    # well-known constants the result uses without declaring them (g, G, k_B, ...)
+    for name in result.get("free_symbols", []):
+        if name not in values and name in WELL_KNOWN:
+            value, unit = WELL_KNOWN[name]
+            values[name], units[name] = to_si(value, unit), unit
+            out["filled"].append(name)
     res = run_checks({"expr": result["expr"], "srepr": result["srepr"],
                       "values": values, "units": units,
                       "target_unit": target_unit, "limits": plan["limits"],
@@ -344,6 +357,9 @@ def target_unit_hint(item: dict) -> str:
 
 def _report(att: dict, use_dim: bool, use_lim: bool) -> str:
     lines = [f"- {e}" for e in att["errors"]]
+    if att.get("plain"):
+        lines.append("- your answer is a plain number, so its units and limits cannot be "
+                     "checked: answer() must return a formula in its parameters, with no values")
     if use_dim and att["dim"] and not att["dim"]["passed"]:
         lines += [f"- dimension check: {m}" for m in att["dim"]["messages"]]
     if use_lim and att["lim"] and not att["lim"]["passed"]:

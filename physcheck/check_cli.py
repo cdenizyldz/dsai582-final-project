@@ -62,6 +62,8 @@ def evaluate(p: dict) -> dict:
                 out["errors"].append(f"result is complex: {si}")
             elif si.real != si.real or abs(si.real) == float("inf"):
                 out["errors"].append("result is not a finite number")
+            elif not expr.free_symbols:
+                out["value"] = si.real  # a plain number: taken as given in the target unit
             else:
                 try:
                     out["value"] = from_si(si.real, p["target_unit"])

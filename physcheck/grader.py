@@ -78,10 +78,17 @@ def parse_number(s: str | None, allow_unit: bool = True) -> float | None:
         return v.real
     except Exception:
         pass
+    try:  # implicit products such as 5sqrt(2) or 3pi
+        v = complex(parse_expr(plain, transformations=_TRANSFORMS).evalf())
+        if math.isfinite(v.real) and abs(v.imag) < 1e-12:
+            return v.real
+    except Exception:
+        pass
     if not allow_unit:
         return None
-    # a number followed by a unit, e.g. "3.2 m/s" or "4.5e3 J"
-    m = re.match(r"\s*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)\s*[a-zA-Z°%]", plain)
+    # a number followed by a unit, e.g. "3.2 m/s" or "4.5e3 J" (not "5 sqrt(2)")
+    m = re.match(r"\s*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)\s*"
+                 r"(?!sqrt|pi|exp|log|ln|sin|cos|tan|\()[a-zA-Z°%]", plain)
     return float(m.group(1)) if m else None
 
 

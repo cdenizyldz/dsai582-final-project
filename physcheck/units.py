@@ -53,6 +53,7 @@ def clean_unit(unit: str | None) -> str:
     u = str(unit).strip().strip("$").strip()
     u = re.sub(r"\{\s*\}\s*\^\s*\{?\s*\\circ\s*\}?\s*(\\mathrm\{)?\s*C\}?", "degC", u)  # {}^{\circ}C
     u = re.sub(r"\^\s*\{?\s*\\circ\s*\}?\s*(\\mathrm\{)?\s*C\}?", "degC", u)
+    u = re.sub(r"(\{\s*\})?\s*\^\s*\{\s*\\circ\s*\}", "deg", u)  # {}^{\circ} alone: degrees
     u = re.sub(r"\\(mathrm|text|rm|operatorname|mathit)\s*", "", u)  # keep the braces' content
     for a, b in [("\\,", " "), (r"\;", " "), ("~", " "), ("\\cdot", "*"), ("\\times", "*"),
                  ("\\Omega", "ohm"), ("Ω", "ohm"), ("Ohm", "ohm"), ("·", "*"), ("−", "-"),
@@ -128,21 +129,18 @@ def from_si(value_si: float, unit: str | None) -> float:
     return float(Q_(value_si, base_unit).to(u).magnitude)
 
 
-# Common constants the model may use without declaring them.
-# name -> (SI value, SI unit)
-CONSTANTS = {
-    "g": (9.81, "m/s^2"),
+# Constants the harness fills in when the agent uses one of these names in its
+# result without declaring it in the plan. Only names that cannot mean anything
+# else are listed (not c, h, e, R or sigma, which often name other quantities).
+# name -> (value, unit)
+WELL_KNOWN = {
+    "g": (9.8, "m/s^2"),
     "G": (6.674e-11, "m^3/(kg*s^2)"),
-    "c": (2.998e8, "m/s"),
-    "h": (6.626e-34, "J*s"),
-    "hbar": (1.0546e-34, "J*s"),
-    "k_B": (1.381e-23, "J/K"),
-    "e": (1.602e-19, "C"),
-    "epsilon_0": (8.854e-12, "F/m"),
-    "mu_0": (1.2566e-6, "H/m"),
-    "R": (8.314, "J/(mol*K)"),
-    "N_A": (6.022e23, "1/mol"),
-    "sigma": (5.670e-8, "W/(m^2*K^4)"),
-    "m_e": (9.109e-31, "kg"),
-    "m_p": (1.673e-27, "kg"),
+    "k_B": (1.380649e-23, "J/K"),
+    "N_A": (6.02214076e23, "1/mol"),
+    "epsilon_0": (8.8541878128e-12, "F/m"),
+    "mu_0": (1.25663706212e-6, "H/m"),
+    "hbar": (1.054571817e-34, "J*s"),
+    "m_e": (9.1093837015e-31, "kg"),
+    "m_p": (1.67262192369e-27, "kg"),
 }

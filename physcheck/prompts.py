@@ -53,31 +53,34 @@ a dimension checker and a limiting-case checker. Reply in three parts.
 1. THINK: in a few sentences, name the principles that apply and derive the result as a
 formula in symbols (no numbers yet).
 
-2. PLAN: one ```json block with plain JSON (no comments):
+2. PLAN: one ```json block with plain JSON (no comments). The example below is for a
+different problem (an Atwood machine); list the quantities and limits of YOUR problem:
 {{
-  "knowns": [{{"symbol": "m1", "value": 4.0, "unit": "kg"}}, ...],
-  "constants": [{{"symbol": "g", "value": 9.8, "unit": "m/s^2"}}, ...],
+  "knowns": [{{"symbol": "m1", "value": 4.0, "unit": "kg"}}, {{"symbol": "m2", "value": 1.0, "unit": "kg"}}],
+  "constants": [{{"symbol": "g", "value": 9.8, "unit": "m/s^2"}}],
   "target": {{"symbol": "a", "unit": {unit}}},
-  "principles": ["Newton's second law", ...],
-  "limits": [{{"symbol": "m2", "to": "0", "expected": "g", "why": "m1 falls freely"}}, ...]
+  "principles": ["Newton's second law"],
+  "limits": [{{"symbol": "m2", "to": "0", "expected": "g", "why": "m1 falls freely"}}]
 }}
 "knowns" lists every quantity given in the problem with the unit used in the problem;
 "constants" lists the physical constants you need. A value is a number such as 0.0012 or
-6.0e4, or a short expression in quotes such as "4*pi*1e-7". "limits" gives up to 3 cases you
+6.0e4, or a short expression in quotes such as "4*pi*1e-7". "limits" gives 1 to 3 cases you
 are sure of, saying what the RESULT must become when a symbol goes to "0", "oo", a number or
 another symbol; an expected value has the same units as the result (or is 0 or oo).
 Symbols must be valid Python names (m1, v0, theta, k_B).
 
-3. SOLVE: one ```python block that writes the formula with SymPy, like this:
+3. SOLVE: one ```python block that defines a function answer(...) whose parameters are
+symbols from your plan and which returns the result as a formula of them, for example:
 ```python
 import sympy as sp
-m1, m2, g = sp.symbols('m1 m2 g', positive=True)
-a = (m1 - m2) * g / (m1 + m2)
-answer_expr = a
+
+def answer(m1, m2, g):
+    return (m1 - m2) * g / (m1 + m2)
 ```
-Rules for the program: use only symbols from the plan; never type a value from the problem
-into it, never call .subs() with values, and never convert units. The tools insert the values
-from your plan, convert them to SI units and convert the result to the target unit."""
+Use SymPy functions (sp.sqrt, sp.sin, sp.exp, sp.log, sp.pi), not math. Never write a value
+from the problem into the program and never convert units: the tools call answer() with
+symbols to check it, then with your plan's values in SI units, and convert the result to
+the target unit."""
 
 AGENT_REVISE = """The tools found problems with your solution:
 
@@ -85,5 +88,5 @@ AGENT_REVISE = """The tools found problems with your solution:
 
 Think about what caused each problem, then fix it. A failed check can also mean that a
 declared unit or an expected limit was wrong. Reply again in three parts: your reasoning,
-a corrected ```json plan and a corrected ```python program that defines answer_expr
-symbolically (no values, no .subs() with values, no unit conversions)."""
+a corrected ```json plan and a corrected ```python program that defines answer(...) as a
+formula of plan symbols (no values from the problem, no unit conversions)."""
