@@ -82,7 +82,8 @@ Runs are resumable: results are appended in chunks and finished problems are ski
 
 ## Reproducing the paper's numbers
 
-The test results in the paper come from the code at tag `test-run`. Everything after the
+The test results in the paper come from the code at commit `276146f` (`git checkout 276146f`);
+later commits only add analysis, the paper and opt-in fixes that are off by default. Everything after the
 model calls runs on a laptop from the stored records in `results/`:
 
 ```bash
