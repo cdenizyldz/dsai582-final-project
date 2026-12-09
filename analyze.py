@@ -92,8 +92,9 @@ def analyze(split_dir):
         calls = np.mean([recs[i]["calls"] for i in ids])
         sec = np.mean([recs[i].get("wall_seconds", 0) for i in ids])
         lo, hi = boot_ci(acc)
-        summary[name] = {"acc": float(np.mean(acc)), "tokens": float(tok),
-                         "gen_tokens": float(gen), "calls": float(calls)}
+        summary[name] = {"acc": float(np.mean(acc)), "lo": float(lo), "hi": float(hi),
+                         "tokens": float(tok), "gen_tokens": float(gen), "calls": float(calls),
+                         "seconds": float(sec), "n": len(ids)}
         lines.append(f"| {name} | {np.mean(acc):.3f} | [{lo:.3f}, {hi:.3f}] | {tok:.0f} "
                      f"(gen {gen:.0f}) | {calls:.2f} | {sec:.1f} |")
 
@@ -110,6 +111,8 @@ def analyze(split_dir):
             rows.append((n, diff.mean(), lo, hi, n01, n10, p))
             pvals.append(p)
         adj = holm(np.array(pvals)) if pvals else []
+        paired_rows = [dict(zip(("baseline", "diff", "lo", "hi", "only_P", "only_base", "p"),
+                                row), p_holm=float(pa)) for row, pa in zip(rows, adj)]
         lines += ["\n## P versus each baseline (paired by problem)\n",
                   "| baseline | P - baseline | 95% CI | only P right | only baseline right | p (McNemar) | p (Holm) |",
                   "|---|---|---|---|---|---|---|"]
@@ -117,41 +120,105 @@ def analyze(split_dir):
             lines.append(f"| {n} | {d:+.3f} | [{lo:+.3f}, {hi:+.3f}] | {n01} | {n10} | {p:.3f} | {pa:.3f} |")
 
     # ---- RQ2 / RQ3 for every agent variant
+    agent_stats = {}
     for name in [n for n in runs if n.startswith("P")]:
         recs = [runs[name][i] for i in ids]
         first = [r["trace"][0] for r in recs]
-        wrong = [not r.get("first_correct", False) for r in recs]
-        dim_fired = [not (t.get("dim") or {}).get("passed", False) for t in first]
-        lim_fired = [not (t.get("lim") or {}).get("passed", False) for t in first]
-        exec_err = [bool(t.get("errors")) for t in first]
+        # checks judge answers: detector statistics use first attempts that produced one
+        answered = np.array([t.get("value") is not None and not t.get("errors") for t in first])
+        wrong = np.array([not r.get("first_correct", False) for r in recs])
+        dim_fired = np.array([not (t.get("dim") or {}).get("passed", False) for t in first])
+        lim_fired = np.array([not (t.get("lim") or {}).get("passed", False) for t in first])
+        lim_noeval = np.array([bool((t.get("lim") or {}).get("error")) or any(
+            "error" in c for c in (t.get("lim") or {}).get("cases", [])) for t in first])
+        st = {"first_acc": float(1 - wrong.mean()), "answered": float(answered.mean()),
+              "detectors": {}}
         lines += [f"\n## {name}: checks as error detectors (first attempt)\n",
-                  f"First-attempt accuracy: {1 - np.mean(wrong):.3f}; execution problems on "
-                  f"{np.mean(exec_err):.3f} of problems.\n",
+                  f"First-attempt accuracy {1 - wrong.mean():.3f}. The first attempt produced a "
+                  f"usable answer on {answered.mean():.3f} of problems (the rest: program errors, "
+                  f"unreadable plan, plain-number result). Statistics below use those "
+                  f"{int(answered.sum())} answers; the limit check could not evaluate at least one "
+                  f"case on {lim_noeval[answered].mean() if answered.any() else float('nan'):.3f} of them.\n",
                   "| detector | fires on | precision | recall |", "|---|---|---|---|"]
         for label, fired in [("dimension check", dim_fired), ("limit check", lim_fired),
-                             ("either check", np.logical_or(dim_fired, lim_fired)),
-                             ("execution error", exec_err)]:
-            s = detector_stats(fired, wrong)
-            lines.append(f"| {label} | {s['fire_rate']:.3f} ({s['fired']}) | "
-                         f"{fmt(s['precision'])} | {fmt(s['recall'])} |")
+                             ("either check", dim_fired | lim_fired)]:
+            d = detector_stats(fired[answered], wrong[answered]) if answered.any() else \
+                {"fire_rate": float("nan"), "precision": float("nan"), "recall": float("nan"),
+                 "fired": 0, "wrong": 0}
+            st["detectors"][label] = {k: float(v) for k, v in d.items()}
+            lines.append(f"| {label} | {d['fire_rate']:.3f} ({d['fired']}) | "
+                         f"{fmt(d['precision'])} | {fmt(d['recall'])} |")
         revised = [r for r in recs if r["calls"] > 1]
         repair = sum((not r["first_correct"]) and r["correct"] for r in revised)
         harm = sum(r["first_correct"] and not r["correct"] for r in revised)
-        lines.append(f"\nRevised {len(revised)} problems: repaired (wrong->right) {repair}, "
-                     f"harmed (right->wrong) {harm}.")
         flagged = np.array([bool(r.get("flagged")) for r in recs])
         correct = np.array([r["correct"] for r in recs])
         cov = 1 - flagged.mean()
         sel = correct[~flagged].mean() if (~flagged).any() else float("nan")
+        st.update({"revised": len(revised), "repair": int(repair), "harm": int(harm),
+                   "coverage": float(cov), "selective_acc": float(sel),
+                   "acc": float(correct.mean())})
+        agent_stats[name] = st
+        lines.append(f"\nRevised {len(revised)} problems: repaired (wrong->right) {repair}, "
+                     f"harmed (right->wrong) {harm}.")
         lines.append(f"Abstaining on flagged answers: coverage {cov:.3f}, accuracy on answered "
                      f"{fmt(sel)} (vs {correct.mean():.3f} answering all).")
 
+    write_latex(split_dir, summary, paired_rows if "P" in runs else [], agent_stats, len(ids))
     with open(os.path.join(split_dir, "summary.md"), "w") as f:
         f.write("\n".join(lines) + "\n")
     with open(os.path.join(split_dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     plot(summary, os.path.join(split_dir, "acc_vs_tokens.png"))
     print("\n".join(lines))
+
+
+ORDER = ["B0", "B1", "B2", "B3", "B4", "P-D", "P-L", "P"]
+
+
+def write_latex(split_dir, summary, paired, agent_stats, n):
+    """tables.tex and numbers.tex for the paper (paper/ includes them)."""
+    t = ["% generated by analyze.py", "\\begin{table}[t]\\centering",
+         f"\\caption{{Accuracy and compute on the {os.path.basename(split_dir)} set ($n={n}$). "
+         "Intervals: 95\\% bootstrap. Tokens: prompt + generated per problem.}",
+         "\\label{tab:main}\\small", "\\begin{tabular}{@{}lccrrr@{}}", "\\toprule",
+         "Cond. & Acc. & 95\\% CI & Tokens & Gen. & Calls \\\\", "\\midrule"]
+    for name in [m for m in ORDER if m in summary]:
+        s = summary[name]
+        bold = "\\textbf{" if name == "P" else "{"
+        t.append(f"{bold}{name}}} & {s['acc']:.3f} & [{s['lo']:.3f}, {s['hi']:.3f}] & "
+                 f"{s['tokens']:.0f} & {s['gen_tokens']:.0f} & {s['calls']:.2f} \\\\")
+    t += ["\\bottomrule", "\\end{tabular}", "\\end{table}", ""]
+    if paired:
+        t += ["\\begin{table}[t]\\centering",
+              "\\caption{P versus each baseline, paired by problem: accuracy difference with "
+              "paired-bootstrap 95\\% interval, discordant pairs, exact McNemar $p$ and "
+              "Holm-adjusted $p$.}", "\\label{tab:paired}\\small",
+              "\\begin{tabular}{@{}lcccccc@{}}", "\\toprule",
+              "Baseline & $\\Delta$ & 95\\% CI & P only & B only & $p$ & $p_{\\mathrm{Holm}}$ \\\\",
+              "\\midrule"]
+        for r in paired:
+            t.append(f"{r['baseline']} & {r['diff']:+.3f} & [{r['lo']:+.3f}, {r['hi']:+.3f}] & "
+                     f"{r['only_P']} & {r['only_base']} & {r['p']:.3f} & {r['p_holm']:.3f} \\\\")
+        t += ["\\bottomrule", "\\end{tabular}", "\\end{table}", ""]
+    if agent_stats:
+        t += ["\\begin{table}[t]\\centering",
+              "\\caption{The checks as error detectors on the agents' first attempts that "
+              "produced an answer: share of answers on which the check fired, precision "
+              "(fired $\\Rightarrow$ wrong) and recall (wrong $\\Rightarrow$ fired).}",
+              "\\label{tab:detect}\\small", "\\begin{tabular}{@{}llccc@{}}", "\\toprule",
+              "Agent & Detector & Fires & Prec. & Rec. \\\\", "\\midrule"]
+        for name in [m for m in ORDER if m in agent_stats]:
+            for label, d in agent_stats[name]["detectors"].items():
+                t.append(f"{name} & {label} & {d['fire_rate']:.2f} & {fmt(d['precision'], 2)} & "
+                         f"{fmt(d['recall'], 2)} \\\\")
+            t.append("\\addlinespace")
+        t += ["\\bottomrule", "\\end{tabular}", "\\end{table}", ""]
+    with open(os.path.join(split_dir, "tables.tex"), "w") as f:
+        f.write("\n".join(t))
+    with open(os.path.join(split_dir, "stats.json"), "w") as f:
+        json.dump({"summary": summary, "paired": paired, "agents": agent_stats, "n": n}, f,
+                  indent=2, default=float)
 
 
 def plot(summary, path):
