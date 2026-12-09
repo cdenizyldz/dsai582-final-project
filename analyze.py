@@ -20,7 +20,7 @@ from math import comb
 
 import numpy as np
 
-from physcheck.grader import grade
+from physcheck.grader import grade, numbers_match
 
 RNG = np.random.default_rng(2026705036)
 BASELINE_ORDER = ["B0", "B1", "B2", "B3", "B4"]
@@ -169,16 +169,30 @@ def analyze(split_dir):
         revised = [r for r in recs if r["calls"] > 1]
         repair = sum((not r["first_correct"]) and r["correct"] for r in revised)
         harm = sum(r["first_correct"] and not r["correct"] for r in revised)
+        # did revisions change the answer at all? (the model may only edit its formula)
+        changed = sum(any(t.get("value") is not None and r["trace"][0].get("value") is not None
+                          and not numbers_match(t["value"], r["trace"][0]["value"])
+                          for t in r["trace"][1:]) for r in revised)
+        later_right = sum((not r["first_correct"]) and any(
+            grade(None if t.get("value") is None else repr(t["value"]), r["gold"], "NV")
+            for t in r["trace"][1:]) for r in revised)
         flagged = np.array([bool(r.get("flagged")) for r in recs])
         correct = np.array([r["correct"] for r in recs])
         cov = 1 - flagged.mean()
         sel = correct[~flagged].mean() if (~flagged).any() else float("nan")
+        base = float(wrong[answered].mean()) if answered.any() else float("nan")
         st.update({"revised": len(revised), "repair": int(repair), "harm": int(harm),
+                   "answer_changed": int(changed), "later_right": int(later_right),
+                   "base_error_rate": base,
                    "coverage": float(cov), "selective_acc": float(sel),
                    "acc": float(correct.mean())})
         agent_stats[name] = st
+        lines.append(f"\nBase error rate of those answers: {base:.3f} (a useful detector has "
+                     f"precision above it).")
         lines.append(f"\nRevised {len(revised)} problems: repaired (wrong->right) {repair}, "
-                     f"harmed (right->wrong) {harm}.")
+                     f"harmed (right->wrong) {harm}. A revision changed the numerical answer on "
+                     f"{changed} of them; on {later_right} a later attempt had the right answer "
+                     f"when the first did not.")
         lines.append(f"Abstaining on flagged answers: coverage {cov:.3f}, accuracy on answered "
                      f"{fmt(sel)} (vs {correct.mean():.3f} answering all).")
 
@@ -191,7 +205,7 @@ def analyze(split_dir):
     print("\n".join(lines))
 
 
-ORDER = ["B0", "B1", "B2", "B3", "B4", "P-D", "P-L", "P"]
+ORDER = ["B0", "B1", "B2", "B3", "B4", "P-0", "P-D", "P-L", "P"]
 
 
 def write_latex(split_dir, summary, paired, agent_stats, n):
@@ -222,14 +236,18 @@ def write_latex(split_dir, summary, paired, agent_stats, n):
     if agent_stats:
         t += ["\\begin{table}[t]\\centering",
               "\\caption{The checks as error detectors on the agents' first attempts that "
-              "produced an answer: share of answers on which the check fired, precision "
-              "(fired $\\Rightarrow$ wrong) and recall (wrong $\\Rightarrow$ fired).}",
-              "\\label{tab:detect}\\small", "\\begin{tabular}{@{}llccc@{}}", "\\toprule",
-              "Agent & Detector & Fires & Prec. & Rec. \\\\", "\\midrule"]
+              "produced an answer and a formula that ran: share of answers on which the signal "
+              "fired, precision (fired $\\Rightarrow$ wrong), recall (wrong $\\Rightarrow$ fired) "
+              "and lift (precision divided by the error rate of these answers; 1 = no better "
+              "than chance).}",
+              "\\label{tab:detect}\\small", "\\begin{tabular}{@{}llcccc@{}}", "\\toprule",
+              "Agent & Signal & Fires & Prec. & Rec. & Lift \\\\", "\\midrule"]
         for name in [m for m in ORDER if m in agent_stats]:
+            base = agent_stats[name].get("base_error_rate", float("nan"))
             for label, d in agent_stats[name]["detectors"].items():
+                lift = d["precision"] / base if base and base == base else float("nan")
                 t.append(f"{name} & {label} & {d['fire_rate']:.2f} & {fmt(d['precision'], 2)} & "
-                         f"{fmt(d['recall'], 2)} \\\\")
+                         f"{fmt(d['recall'], 2)} & {fmt(lift, 2)} \\\\")
             t.append("\\addlinespace")
         t += ["\\bottomrule", "\\end{tabular}", "\\end{table}", ""]
     with open(os.path.join(split_dir, "tables.tex"), "w") as f:
