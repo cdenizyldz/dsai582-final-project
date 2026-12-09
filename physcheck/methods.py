@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import textwrap
 import time
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
@@ -23,7 +24,7 @@ import sympy
 from .llm import Generation
 from .grader import last_boxed, numbers_match, parse_number
 from .runner import AGENT_EPILOGUE, agent_prologue, extract_agent_expr, run_python
-from .units import WELL_KNOWN, clean_unit, to_si
+from .units import WELL_KNOWN, clean_unit, harness_fixes, to_si
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKERS = min(8, os.cpu_count() or 2)  # tool calls of different problems run in parallel
@@ -62,6 +63,8 @@ def code_block(text: str, lang: str, must_match: str | None = None) -> str | Non
     is the last block that prints (PoT) or defines answer_expr (agent).
     """
     blocks = re.findall(rf"```{lang}\s*\n(.*?)```", text, re.DOTALL)
+    if harness_fixes():  # a block nested under a list item is indented as a whole
+        blocks = [textwrap.dedent(b) for b in blocks]
     if must_match:
         good = [b for b in blocks if re.search(must_match, b)]
         if good:

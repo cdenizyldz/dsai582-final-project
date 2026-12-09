@@ -1,6 +1,6 @@
 """How reproducible is greedy decoding on the GPU? Compare two runs of one condition.
 
-    python scripts/determinism.py RUN_A.jsonl RUN_B.jsonl
+    python scripts/determinism.py RUN_A.jsonl RUN_B.jsonl [OUT.json]
 
 For example the dev B0 run in results/dev/B0.jsonl and the B0 run of the development
 lab (lab1/dev/B0.jsonl), which used the same prompt, model and settings. vLLM batches
@@ -49,6 +49,9 @@ def main(path_a, path_b):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    res = main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 4:  # e.g. results/determinism.json, read by scripts/fill_paper.py
+        with open(sys.argv[3], "w") as f:
+            json.dump(res, f, indent=2)

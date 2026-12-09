@@ -136,3 +136,28 @@ def test_limit_expectations_with_wrong_units_are_set_aside():
     keep, skipped = screen_limit_cases(cases, units, "N")
     assert [c["expected"] for c in keep] == ["m1*g", "0"]
     assert len(skipped) == 2
+
+
+def test_harness_fixes_are_off_by_default_and_fix_units(monkeypatch):
+    # off: the frozen behaviour that produced the reported results
+    monkeypatch.delenv("PHYSCHECK_FIXES", raising=False)
+    assert clean_unit(r"\mathrm{m/s}^{2}") == "(m/s)^(2)"
+    # on: the exponent belongs to the last unit, micro and kilo prefixes are read
+    monkeypatch.setenv("PHYSCHECK_FIXES", "1")
+    assert parse_dimension(r"\mathrm{m/s}^{2}") == parse_dimension("m/s^2")
+    assert parse_dimension(r"\text{W/m}^2") == parse_dimension("W/m^2")
+    assert parse_dimension(r"\mu \mathrm{C}") == parse_dimension("C")
+    assert parse_dimension(r"\mathrm{k}\Omega") == parse_dimension("ohm")
+    assert parse_dimension("J/kg°C") == parse_dimension("J/(kg*K)")
+    unit = r"\mathrm{cal} /\left(\mathrm{s} \cdot \mathrm{cm} \cdot{ }^{\circ} \mathrm{C}\right)"
+    assert clean_unit(clean_unit(unit)) == clean_unit(unit)  # cleaning twice is harmless
+    assert parse_dimension(clean_unit(unit)) == parse_dimension("W/(m*K)")
+
+
+def test_harness_fix_indented_code_block(monkeypatch):
+    from physcheck.methods import code_block
+    reply = "3. FORMULA:\n   ```python\n   def answer(m):\n       return m\n   ```"
+    monkeypatch.delenv("PHYSCHECK_FIXES", raising=False)
+    assert code_block(reply, "python").startswith("   def")  # frozen: Python refuses it
+    monkeypatch.setenv("PHYSCHECK_FIXES", "1")
+    assert code_block(reply, "python").startswith("def answer")

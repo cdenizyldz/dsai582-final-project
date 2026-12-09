@@ -2,14 +2,18 @@
 
     python scripts/reeval.py --results results --split test --method P
 
-The harness used for the reported runs passes the model's ```python block to Python
-unchanged. When the model nests that block under a numbered list item ("3. FORMULA:"),
-every line is indented and Python stops with an IndentationError before the checks can
-run. This script evaluates each stored first reply twice: as the frozen harness did, and
-with the common indentation removed (textwrap.dedent). It prints how many first attempts
-the checks could judge and the detector statistics in both cases, and writes them to
-RESULTS/SPLIT/reeval_METHOD.json, so the effect of that bug on the reported numbers is
-visible. The boxed answer, and so the first-attempt accuracy, does not depend on it.
+Two harness bugs were found after the test run (README, "Known issues"):
+  * the model's ```python block went to Python unchanged; when the model nested it under a
+    numbered list item ("3. FORMULA:"), every line was indented and Python stopped with an
+    IndentationError before the checks could run;
+  * some LaTeX units were misread, e.g. \\mathrm{m/s}^{2} as (m/s)^2, \\mu\\mathrm{C} as
+    atomic mass unit times coulomb, J/kg°C not at all.
+The fixes are in the code but off by default (PHYSCHECK_FIXES=1 turns them on), so the
+stored results are reproduced exactly. This script evaluates each stored first reply with
+the frozen harness and with the fixes, and prints how many first attempts the checks could
+judge and the detector statistics in both cases. It writes them to
+RESULTS/SPLIT/reeval_METHOD.json. The boxed answer, and so the first-attempt accuracy,
+does not depend on the harness.
 """
 from __future__ import annotations
 
@@ -17,7 +21,6 @@ import argparse
 import json
 import os
 import sys
-import textwrap
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,12 +32,6 @@ import physcheck.methods as M  # noqa: E402
 from analyze import detection, failure_kind, first_attempt_signals, load  # noqa: E402
 
 CHECKS = {"P": (True, True), "P-D": (True, False), "P-L": (False, True), "P-0": (False, False)}
-FROZEN_CODE_BLOCK = M.code_block
-
-
-def dedented_code_block(text, lang, must_match=None):
-    block = FROZEN_CODE_BLOCK(text, lang, must_match)
-    return None if block is None else textwrap.dedent(block)
 
 
 def load_items(results, split):
@@ -47,14 +44,19 @@ def load_items(results, split):
     sys.exit(f"no items for split {split}: need data/{split}.jsonl or {results}/{split}.jsonl")
 
 
-def evaluate_all(texts, items, flags, dedent, workers=8):
-    M.code_block = dedented_code_block if dedent else FROZEN_CODE_BLOCK
+def evaluate_all(texts, items, flags, fixed, workers=8):
+    """evaluate_attempt on every reply; the checks' subprocesses inherit the switch."""
+    old = os.environ.pop("PHYSCHECK_FIXES", None)
+    if fixed:
+        os.environ["PHYSCHECK_FIXES"] = "1"
     try:
         with ThreadPoolExecutor(workers) as pool:
             return list(pool.map(lambda a: M.evaluate_attempt(a[0], a[1], *flags),
                                  zip(texts, items)))
     finally:
-        M.code_block = FROZEN_CODE_BLOCK
+        os.environ.pop("PHYSCHECK_FIXES", None)
+        if old is not None:
+            os.environ["PHYSCHECK_FIXES"] = old
 
 
 def summarize(first, wrong):
@@ -82,18 +84,20 @@ def main():
     flags = CHECKS[args.method]
     out = {"method": args.method, "split": args.split,
            "stored": summarize([r["trace"][0] for r in recs], wrong),
-           "frozen": summarize(evaluate_all(texts, its, flags, dedent=False), wrong)}
-    fixed = evaluate_all(texts, its, flags, dedent=True)
-    out["dedent"] = summarize(fixed, wrong)
-    # first attempts that would also have passed the enabled checks with the fix
-    out["dedent"]["passed"] = int(sum(a["passed"] for a in fixed))
+           "frozen": summarize(evaluate_all(texts, its, flags, fixed=False), wrong)}
+    fixed = evaluate_all(texts, its, flags, fixed=True)
+    out["fixed"] = summarize(fixed, wrong)
+    # first attempts that pass the enabled checks (and agree with the boxed answer)
+    out["fixed"]["passed"] = int(sum(a["passed"] for a in fixed))
     out["frozen_passed"] = int(sum(r["trace"][0].get("passed", False) for r in recs))
+    out["changed_status"] = int(sum(a["passed"] != r["trace"][0].get("passed", False)
+                                    for a, r in zip(fixed, recs)))
     path = os.path.join(args.results, args.split, f"reeval_{args.method}.json")
     with open(path, "w") as f:
         json.dump(out, f, indent=2, default=float)
     print(f"{args.method} on {args.split}: {len(recs)} first replies")
     for key, title in [("stored", "as stored"), ("frozen", "frozen harness, run again"),
-                       ("dedent", "with the indentation fix")]:
+                       ("fixed", "with the fixes (PHYSCHECK_FIXES=1)")]:
         s = out[key]
         print(f"\n{title}: checks could judge {s['usable']} of {s['n']}; "
               f"base error rate {s['base_error_rate']:.3f}")
@@ -102,7 +106,7 @@ def main():
             print(f"  {label:17s} fires {d['fire_rate']:.3f} ({int(d['fired'])})  "
                   f"precision {d['precision']:.3f}  recall {d['recall']:.3f}  lift {d['lift']:.2f}")
     print(f"\nfirst attempts passing the enabled checks: frozen {out['frozen_passed']}, "
-          f"with the fix {out['dedent']['passed']}")
+          f"with the fixes {out['fixed']['passed']} ({out['changed_status']} changed)")
     print(f"wrote {path}")
 
 

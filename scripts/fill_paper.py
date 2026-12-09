@@ -18,6 +18,16 @@ NAMES = {"B0": "BZero", "B1": "BOne", "B2": "BTwo", "B3": "BThree", "B4": "BFour
          "P": "P", "P-D": "PD", "P-L": "PL", "P-0": "PZero"}
 
 
+UNUSABLE = {"no readable JSON plan": "Plan", "no formula code": "Code",
+            "formula code indented (IndentationError)": "Indent",
+            "formula program failed": "Program", "formula keeps symbols without a value": "Symbols",
+            "plan value not a number": "Value", "unit not readable": "Unit",
+            "other tool error": "Other", "no answer": "NoAnswer", "formula gave no value": "NoValue"}
+ERROR_TYPES = {"principle or model": "Principle", "setup or sign": "Setup", "algebra": "Algebra",
+               "arithmetic": "Arithmetic", "units": "Units", "misreading": "Misreading",
+               "other": "Other"}
+
+
 def pct(x: float) -> str:
     return f"{100 * x:.1f}\\%"
 
@@ -37,6 +47,9 @@ def main(results: str) -> None:
         macros[f"Hi{n}"] = pct(s["hi"])
         macros[f"Tok{n}"] = f"{s['tokens']:,.0f}"
         macros[f"Calls{n}"] = f"{s['calls']:.2f}"
+        macros[f"Sec{n}"] = f"{s['seconds']:.1f}"
+        if "no_answer" in s:
+            macros[f"NoAns{n}"] = pct(s["no_answer"])
     for row in test["paired"]:
         n = NAMES[row["baseline"]]
         macros[f"Diff{n}"] = f"{100 * row['diff']:+.1f}"
@@ -63,6 +76,13 @@ def main(results: str) -> None:
         macros[f"Agree{n}"] = pct(st["agree"]) if st.get("agree") == st.get("agree") else "n/a"
         macros[f"Plain{n}"] = pct(st["plain"]) if st.get("plain") == st.get("plain") else "n/a"
         macros[f"NUsable{n}"] = str(round(st["answered"] * test["n"]))
+        if "unusable" in st:  # why first attempts could not be checked
+            for kind, key in UNUSABLE.items():
+                macros[f"Un{key}{n}"] = str(st["unusable"].get(kind, 0))
+            macros[f"NoBoxed{n}"] = str(st.get("no_boxed", 0))
+        if "same_first_as_P" in st:
+            macros[f"SameFirst{n}"] = str(st["same_first_as_P"])
+            macros[f"Differs{n}"] = str(st["final_differs_from_P"])
         for label, key in [("dimension check", "Dim"), ("limit check", "Lim"), ("either check", "Any"),
                            ("formula mismatch", "Mis"), ("any signal", "Sig")]:
             d = st["detectors"].get(label)
@@ -95,6 +115,30 @@ def main(results: str) -> None:
         macros.update({k: str(v) for k, v in lab.items()
                        if k in ("NAudit", "AuditAgree", "NLabelled", "NRelabel", "RelabelAgree",
                                 "RelabelKappa")})
+        for etype, key in ERROR_TYPES.items():
+            c = lab.get("by_type", {}).get(etype, {})
+            macros[f"TaxN{key}"] = str(c.get("n", 0))
+            macros[f"TaxChecked{key}"] = str(c.get("ran", 0))
+            macros[f"TaxDim{key}"] = str(c.get("dim", 0))
+            macros[f"TaxLim{key}"] = str(c.get("lim", 0))
+            macros[f"TaxPRight{key}"] = str(c.get("P_correct", 0))
+    reeval = os.path.join(results, "test", "reeval_P.json")  # written by scripts/reeval.py
+    if os.path.exists(reeval):
+        re_ = json.load(open(reeval))
+        macros["ReUsableFrozen"] = str(re_["frozen"]["usable"])
+        macros["ReUsableFixed"] = str(re_["fixed"]["usable"])
+        macros["RePassedFrozen"] = str(re_["frozen_passed"])
+        macros["RePassedFixed"] = str(re_["fixed"]["passed"])
+        for label, key in [("dimension check", "Dim"), ("limit check", "Lim"),
+                           ("formula mismatch", "Mis")]:
+            d = re_["fixed"]["detectors"][label]
+            macros[f"ReLift{key}"] = f"{d['lift']:.2f}" if d["lift"] == d["lift"] else "n/a"
+            macros[f"RePrec{key}"] = pct(d["precision"]) if d["precision"] == d["precision"] else "n/a"
+    det = os.path.join(results, "determinism.json")  # written by scripts/determinism.py
+    if os.path.exists(det):
+        d = json.load(open(det))
+        macros.update({"DetN": str(d["n"]), "DetSameText": str(d["same_text"]),
+                       "DetSamePred": str(d["same_pred"]), "DetSameGrade": str(d["same_grade"])})
     extra = os.path.join(results, "paper_extra.json")  # NPool, GPU, ...
     if os.path.exists(extra):
         macros.update({k: str(v) for k, v in json.load(open(extra)).items()})

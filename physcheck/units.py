@@ -9,6 +9,7 @@ everything after that is plain Python so the checks are easy to follow.
 """
 from __future__ import annotations
 
+import os
 import re
 from fractions import Fraction
 
@@ -46,11 +47,32 @@ COUNT_WORDS = {
 }
 
 
+def harness_fixes() -> bool:
+    """Fixes for bugs found after the test run (README, "Known issues"). They are off by
+    default, so that the stored results are reproduced exactly; PHYSCHECK_FIXES=1 turns them
+    on (scripts/reeval.py measures their effect on the stored replies)."""
+    return os.environ.get("PHYSCHECK_FIXES") == "1"
+
+
+def _fix_latex_unit(u: str) -> str:
+    # \mathrm{m/s}^{2} is typeset m/s^2: the exponent belongs to the last unit, not the group
+    u = re.sub(r"\\(?:mathrm|text|rm)\s*\{([^{}]*)\}\s*(?=\^)", r"\1", u)
+    # \mu \mathrm{C} is a microcoulomb (pint: uC); \mathrm{k}\Omega is a kiloohm
+    u = re.sub(r"(?:\\mu|μ)\s*(?:\\(?:mathrm|text|rm)\s*)?\{?\s*([A-Za-z]+)\s*\}?", r"u\1", u)
+    u = re.sub(r"(?:\\(?:mathrm|text|rm)\s*)?\{\s*([kMG])\s*\}\s*(?:\\Omega|Ω)", r"\1ohm", u)
+    # J/kg°C means J/(kg °C)
+    u = re.sub(r"/\s*([A-Za-z]+)\s*(?:°|\^\s*\\circ|\^\s*\{\s*\\circ\s*\})\s*C\b",
+               r"/(\1*delta_degC)", u)
+    return re.sub(r"\bOmega\b", "ohm", u)
+
+
 def clean_unit(unit: str | None) -> str:
     """Turn LaTeX-ish unit strings from the dataset or the model into pint syntax."""
     if unit is None:
         return ""
     u = str(unit).strip().strip("$").strip()
+    if harness_fixes():
+        u = _fix_latex_unit(u)
     u = re.sub(r"\{\s*\}\s*\^\s*\{?\s*\\circ\s*\}?\s*(\\mathrm\{)?\s*C\}?", "degC", u)  # {}^{\circ}C
     u = re.sub(r"\^\s*\{?\s*\\circ\s*\}?\s*(\\mathrm\{)?\s*C\}?", "degC", u)
     u = re.sub(r"(\{\s*\})?\s*\^\s*\{\s*\\circ\s*\}", "deg", u)  # {}^{\circ} alone: degrees
@@ -65,7 +87,9 @@ def clean_unit(unit: str | None) -> str:
     while u.startswith("(") and u.endswith(")") and _outer_parens(u):
         u = u[1:-1].strip()
     if u != "degC" and "degC" in u:  # inside a compound unit a degree is a difference
-        u = u.replace("degC", "delta_degC")
+        # (with the fixes, cleaning twice no longer gives delta_delta_degC)
+        u = re.sub(r"(?<!delta_)degC", "delta_degC", u) if harness_fixes() \
+            else u.replace("degC", "delta_degC")
     if u in ("", "1", "-", "none", "None", "dimensionless") or u.lower() in COUNT_WORDS:
         return ""
     if u in ("degC", "degree C", "deg C"):
