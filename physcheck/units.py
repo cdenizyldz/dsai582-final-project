@@ -24,18 +24,36 @@ _SHORT = {"length": "L", "mass": "M", "time": "T", "current": "I",
 DIMENSIONLESS: dict[str, Fraction] = {}
 
 
+def _outer_parens(u: str) -> bool:
+    """True if the first "(" closes at the very end, as in "(m/s)" but not "(m)/(s)"."""
+    depth = 0
+    for i, ch in enumerate(u):
+        depth += ch == "("
+        depth -= ch == ")"
+        if depth == 0 and i < len(u) - 1:
+            return False
+    return True
+
+
 def clean_unit(unit: str | None) -> str:
     """Turn LaTeX-ish unit strings from the dataset or the model into pint syntax."""
     if unit is None:
         return ""
     u = str(unit).strip().strip("$").strip()
-    u = re.sub(r"\\(mathrm|text|rm)\s*\{([^{}]*)\}", r"\2", u)
-    for a, b in [ ("\\,", " "), ("\\cdot", "*"),
-                 ("\\times", "*"), ("\\Omega", "ohm"), ("Ω", "ohm"), ("Ohm", "ohm"), ("·", "*"), ("−", "-"),
-                 ("⁻¹", "^-1"), ("⁻²", "^-2"), ("⁻³", "^-3"), ("²", "^2"), ("³", "^3"), ("\\mu", "u"), ("μ", "u"),
-                 ("^\\circ", "deg"), ("°", "deg"), ("{", "("), ("}", ")"), ("\\", "")]:
+    u = re.sub(r"\{\s*\}\s*\^\s*\{?\s*\\circ\s*\}?\s*(\\mathrm\{)?\s*C\}?", "degC", u)  # {}^{\circ}C
+    u = re.sub(r"\^\s*\{?\s*\\circ\s*\}?\s*(\\mathrm\{)?\s*C\}?", "degC", u)
+    u = re.sub(r"\\(mathrm|text|rm|operatorname|mathit)\s*", "", u)  # keep the braces' content
+    for a, b in [("\\,", " "), (r"\;", " "), ("~", " "), ("\\cdot", "*"), ("\\times", "*"),
+                 ("\\Omega", "ohm"), ("Ω", "ohm"), ("Ohm", "ohm"), ("·", "*"), ("−", "-"),
+                 ("⁻¹", "^-1"), ("⁻²", "^-2"), ("⁻³", "^-3"), ("²", "^2"), ("³", "^3"),
+                 ("\\mu", "u"), ("μ", "u"), ("^\\circ", "deg"), ("°", "deg"),
+                 ("\\left", ""), ("\\right", ""), ("{", "("), ("}", ")"), ("\\", "")]:
         u = u.replace(a, b)
-    u = u.replace("()", "")
+    u = re.sub(r"\s+", " ", u.replace("()", "")).strip()
+    while u.startswith("(") and u.endswith(")") and _outer_parens(u):
+        u = u[1:-1].strip()
+    if u != "degC" and "degC" in u:  # inside a compound unit a degree is a difference
+        u = u.replace("degC", "delta_degC")
     if u in ("", "1", "-", "none", "None", "dimensionless"):
         return ""
     if u in ("degC", "degree C", "deg C"):

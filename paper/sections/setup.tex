@@ -1,0 +1,12 @@
+\section{Experimental Setup}\label{sec:setup}
+\textbf{Data.} UGPhysics~\cite{xu2025ugphysics} contains 5,520 undergraduate problems in English and Chinese across 13 subjects; the strongest models in the original study stayed below 50\% accuracy. We keep English problems with a single numerical answer from Classical Mechanics, Theoretical Mechanics, Thermodynamics, Classical Electromagnetism and Electrodynamics whose unit is machine-readable (\res{\NPool} problems), and draw a stratified random sample (seed fixed in advance) of \res{\NDev} development and \res{\NTest} test problems. All prompt and parameter choices, including $k$, were made on the development set; the test set was run once.
+
+\textbf{Model and inference.} All conditions use Qwen2.5-7B-Instruct~\cite{qwen2024} in its official 4-bit AWQ release~\cite{lin2024awq}, served with vLLM~\cite{kwon2023vllm} on a single \res{\GPU} GPU. Single answers use greedy decoding; self-consistency samples and the independent re-derivation of B4 use temperature 0.7 and top-$p$ 0.95. Generation is limited to 1,536 tokens per call (2,048 for the agent).
+
+\textbf{Grading.} A rule-based grader extracts the final number (the boxed answer for text conditions, the program output or substituted result otherwise) and accepts it if it lies within 1\% of the gold value. Because rule-only graders can misjudge physics answers~\cite{zheng2025physics}, we hand-checked \res{\NAudit} grader decisions before running the test set (\res{\AuditAgree} agreement).
+
+\textbf{Compute.} We record prompt and generated tokens, model calls and wall-clock time for every problem and condition, and report accuracy against tokens.
+
+\textbf{Statistics.} Comparisons are paired by problem: exact McNemar tests~\cite{mcnemar1947} and paired-bootstrap 95\% intervals for accuracy differences, with Holm correction~\cite{holm1979} over the five planned P-versus-baseline contrasts.
+
+\textbf{Error taxonomy.} We labelled \res{\NLabelled} wrong B0 answers by error type (principle or model, setup or sign, algebra, arithmetic, units, misreading), cross-tabulated the labels with the checks that fired on the same problems in P, and relabelled \res{\NRelabel} of them a week later to report agreement.

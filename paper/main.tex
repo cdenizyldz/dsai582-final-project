@@ -1,0 +1,49 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.misc,fit,backgrounds}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% Numbers that come from results/test/summary.json are filled in by
+% scripts/fill_paper.py; \res{...} marks them.
+\newcommand{\res}[1]{#1}
+\input{numbers.tex}
+
+\begin{document}
+
+\title{Units and Limits as Tools: Do Executable Physics Sanity Checks Make a Small LLM Agent More Reliable?}
+
+\author{\IEEEauthorblockN{Can Deniz Y\i{}ld\i{}z}
+\IEEEauthorblockA{Institute for Data Science \& Artificial Intelligence, Bo\u{g}azi\c{c}i University, Istanbul, Turkey\\
+Student No.\ 2026705036 --- DSAI 582 Agentic AI, Fall 2026}}
+
+\maketitle
+
+\begin{abstract}
+\input{sections/abstract}
+\end{abstract}
+
+\begin{IEEEkeywords}
+LLM agents, tool use, verification, physics reasoning, dimensional analysis, self-correction
+\end{IEEEkeywords}
+
+\input{sections/introduction}
+\input{sections/related}
+\input{sections/method}
+\input{sections/setup}
+\input{sections/results}
+\input{sections/discussion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

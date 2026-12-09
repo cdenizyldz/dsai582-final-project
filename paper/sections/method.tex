@@ -1,0 +1,67 @@
+\section{Method}\label{sec:method}
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=4mm and 5mm,
+  box/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=8mm, inner sep=3pt, fill=white},
+  tool/.style={box, fill=red!8, draw=red!60!black, thick},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box] (q) {Problem\\(text + unit)};
+\node[box, right=of q] (plan) {\textbf{Plan} (JSON)\\knowns, units,\\target, limits};
+\node[box, right=of plan] (solve) {\textbf{Solve} (SymPy)\\symbolic\\\texttt{answer\_expr}};
+\node[tool, below=7mm of solve, xshift=-14mm] (dim) {Dimension\\check};
+\node[tool, right=3mm of dim] (lim) {Limit\\check};
+\node[box, below=7mm of plan, xshift=-6mm] (rev) {\textbf{Revise}\\from tool report\\($\le 2$ times)};
+\node[box, right=6mm of solve] (ans) {\textbf{Answer}\\number in\\target unit};
+\node[box, below=7mm of ans, fill=gray!10] (grader) {Grader\\(outside loop)};
+\draw[arr] (q) -- (plan);
+\draw[arr] (plan) -- (solve);
+\draw[arr] (solve) -- (dim);
+\draw[arr] (solve) -- (lim);
+\draw[arr] (dim.west) -- node[above, font=\scriptsize]{fail} (rev.east);
+\draw[arr] (rev.north) -- ++(0,3mm) -| (plan.south);
+\draw[arr] (lim.east) -| node[pos=0.25, above, font=\scriptsize]{pass} (ans.south west);
+\draw[arr] (solve) -- (ans);
+\draw[arr, dashed] (ans) -- (grader);
+\end{tikzpicture}}
+\caption{The proposed agent (condition P). The highlighted checks are the intervention. The harness substitutes the plan's values into the symbolic result; the grader never takes part in the loop.}
+\label{fig:agent}
+\end{figure}
+
+\subsection{Agent}
+One frozen model runs a plan--solve--check--revise loop (Fig.~\ref{fig:agent}). (1)~\emph{Plan}: the model writes a JSON object listing every given quantity with its value and unit, the physical constants it will use, the target quantity and unit, the principles it will apply, and up to three limiting cases, each stating which symbol goes where (to $0$, $\infty$, a number or another symbol) and what the result should become. (2)~\emph{Solve}: the model writes a SymPy program that derives the result \emph{symbolically} as \texttt{answer\_expr}, with no numbers inserted~\cite{chen2022pot}. The harness runs the program, substitutes the plan's values (converted to SI units) and converts the result to the requested unit. (3)~\emph{Check}: both tools run on the symbolic result. (4)~\emph{Answer} if the enabled checks pass; otherwise the tool reports are returned to the model, which may revise the plan and the program at most twice. After the second failed revision the agent answers anyway and flags the answer, which allows an abstaining variant to be scored from the same traces.
+
+\subsection{Tools}
+\textbf{Dimension check.} Every symbol carries the dimension of its declared unit, represented as a vector of exponents over the seven SI base dimensions (rational exponents allow square roots). The checker walks the expression tree and enforces three rules: all terms of a sum have the same dimension; arguments of $\sin$, $\exp$, $\log$ and other transcendental functions are dimensionless, as are exponents; and the result has the dimension of the target unit. Each violation is reported in words, for example ``sum is not homogeneous: $v$ has [L T$^{-1}$] but $g$ has [L T$^{-2}$]''.
+
+\textbf{Limit check.} For each limiting case proposed in the plan, SymPy computes the limit of the agent's result and compares it with the expected expression, symbolically and, if simplification is inconclusive, numerically at random positive points. A case whose limit cannot be evaluated counts as a failure.
+
+\textbf{Sandbox.} Model-written programs run in a separate Python process with a time limit and with network sockets disabled; the same runner serves the program-of-thoughts baselines. The checks run in a further process so that a SymPy computation that hangs can be stopped. No tool sees the gold answer.
+
+\textbf{Rationale.} Both checks are necessary, not sufficient, conditions for correctness, and they are independent of the model's opinion of its own answer. Their value is not built into the harness, however: the agent must declare correct units and sensible limits, so whether the checks fire on real errors is an empirical question.
+
+\subsection{Compared conditions}
+Table~\ref{tab:conditions} lists the conditions. All share the model, the problems, the grader and the token accounting. B1's number of samples $k$ is fixed on the development set so that B1 uses about as many tokens per problem as P. P-D and P-L enable only one of the two checks; both checks still run in every agent condition and are logged, so the detection statistics of Section~\ref{sec:results} are computed on the first attempt of each condition.
+
+\begin{table}[t]
+\centering
+\caption{Compared conditions}
+\label{tab:conditions}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+ID & Condition & Tools & Isolates \\
+\midrule
+B0 & Chain of thought, one call & none & reference \\
+B1 & Self-consistency, $k$ samples~\cite{wang2023sc} & none & sampling \\
+B2 & Self-refine, two rounds~\cite{madaan2023selfrefine} & none & feedback w/o tools \\
+B3 & Program of thoughts~\cite{chen2022pot} & Python, once & tool use \\
+B4 & B3 + re-derivation, compare & Python & generic verification \\
+P & Proposed agent & Python + both & the intervention \\
+P-D & Dimension check only & Python + one & check's share \\
+P-L & Limit check only & Python + one & check's share \\
+\bottomrule
+\end{tabular}
+\end{table}
