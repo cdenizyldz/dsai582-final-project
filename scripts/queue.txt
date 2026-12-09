@@ -1,0 +1,4 @@
+# Work for the Colab job (scripts/next.sh): one command per line, run in order.
+# A line that already ran is skipped; to run it again, add a changed copy
+# (for example with "# again" at the end).
+bash scripts/stage.sh setup

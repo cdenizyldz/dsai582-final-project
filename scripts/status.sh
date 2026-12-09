@@ -9,4 +9,5 @@ nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=cs
 for f in "$R"/*/*.jsonl /content/smoke/*/*.jsonl; do [ -f "$f" ] && echo "$(wc -l < "$f") $f"; done
 cat "$R/k.json" 2>/dev/null; echo
 grep -h "RESULT\|DONE\|Traceback\|Error\|chunk" /content/logs/current.log 2>/dev/null | tail -n 30
+echo "--- queue (done)"; cat /content/logs/queue_done.txt 2>/dev/null
 echo "--- last lines"; tail -n 12 /content/logs/current.log 2>/dev/null
