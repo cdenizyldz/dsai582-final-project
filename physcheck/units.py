@@ -31,7 +31,8 @@ def clean_unit(unit: str | None) -> str:
     u = str(unit).strip().strip("$").strip()
     u = re.sub(r"\\(mathrm|text|rm)\s*\{([^{}]*)\}", r"\2", u)
     for a, b in [ ("\\,", " "), ("\\cdot", "*"),
-                 ("\\times", "*"), ("\\Omega", "ohm"), ("\\mu", "u"), ("μ", "u"),
+                 ("\\times", "*"), ("\\Omega", "ohm"), ("Ω", "ohm"), ("Ohm", "ohm"), ("·", "*"), ("−", "-"),
+                 ("⁻¹", "^-1"), ("⁻²", "^-2"), ("⁻³", "^-3"), ("²", "^2"), ("³", "^3"), ("\\mu", "u"), ("μ", "u"),
                  ("^\\circ", "deg"), ("°", "deg"), ("{", "("), ("}", ")"), ("\\", "")]:
         u = u.replace(a, b)
     u = u.replace("()", "")

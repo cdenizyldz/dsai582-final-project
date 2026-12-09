@@ -46,11 +46,13 @@ try:
     _r = answer_expr
 except NameError:
     raise SystemExit("ERROR: your code must define a variable named answer_expr")
-print("__ANSWER_EXPR__" + _json.dumps(str(sp.sympify(_r))))
+_r = sp.sympify(_r)
+print("__ANSWER_EXPR__" + _json.dumps({"expr": str(_r), "srepr": sp.srepr(_r)}))
 """
 
 
-def extract_agent_expr(stdout: str) -> str | None:
+def extract_agent_expr(stdout: str) -> dict | None:
+    """{"expr": readable string, "srepr": exact SymPy form} printed by AGENT_EPILOGUE."""
     for line in reversed(stdout.splitlines()):
         if line.startswith("__ANSWER_EXPR__"):
             return json.loads(line[len("__ANSWER_EXPR__"):])

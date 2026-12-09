@@ -35,9 +35,14 @@ def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS) -> list[di
     for subject in subjects:
         path = os.path.join(data_dir, subject, "en.jsonl")
         for i, raw in enumerate(_read_jsonl(path)):
-            if raw.get("is_multiple_answer"):
+            if str(raw.get("is_multiple_answer", False)).strip().lower() in ("true", "1"):
                 continue
-            atype = str(raw.get("answer_type", "")).strip()
+            atype = raw.get("answer_type", "")
+            if isinstance(atype, list):
+                if len(atype) != 1:
+                    continue
+                atype = atype[0]
+            atype = str(atype).strip().strip("[]'\" ")
             if atype not in answer_types:
                 continue
             answers = raw.get("answers")
@@ -45,13 +50,16 @@ def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS) -> list[di
                 if len(answers) != 1:
                     continue
                 answers = answers[0]
+            unit = raw.get("unit") or ""
+            if isinstance(unit, list):
+                unit = unit[0] if len(unit) == 1 else ""
             pool.append({
                 "id": f"{subject}-{raw.get('index', i)}",
                 "subject": subject,
                 "problem": raw["problem"],
                 "answer": str(answers),
                 "answer_type": atype,
-                "unit": raw.get("unit") or "",
+                "unit": str(unit),
                 "solution": raw.get("solution", ""),
             })
     return pool

@@ -56,8 +56,9 @@ def check_limits(expr, cases: list[dict], symbol_names: list[str]) -> dict:
     try:
         if isinstance(expr, str):
             expr = sp.sympify(expr, locals=symbols)
-        else:  # re-create symbols with positive=True so limits are well defined
-            expr = expr.subs({sp.Symbol(n): symbols[n] for n in symbol_names})
+        else:  # same names, but positive=True everywhere, so limits are well defined
+            expr = expr.xreplace({s: symbols[s.name] for s in expr.free_symbols
+                                  if s.name in symbols})
     except Exception as exc:
         report["messages"] = [f"check could not run: cannot parse result ({exc})"]
         report["error"] = True

@@ -79,11 +79,13 @@ def test_limits_no_cases():
 
 
 # ---------------- runner
-def test_runner_and_epilogue():
+def test_runner_and_epilogue():  # noqa
     code = "h, g = symbols('h g', positive=True)\nanswer_expr = sqrt(2*g*h)"
     res = run_python(code, epilogue=AGENT_EPILOGUE)
     assert res["ok"], res
-    assert extract_agent_expr(res["stdout"]) == "sqrt(2)*sqrt(g)*sqrt(h)"
+    out = extract_agent_expr(res["stdout"])
+    assert out["expr"] == "sqrt(2)*sqrt(g)*sqrt(h)"
+    assert "Symbol('g', positive=True)" in out["srepr"]
 
 
 def test_runner_blocks_network_and_timeout():

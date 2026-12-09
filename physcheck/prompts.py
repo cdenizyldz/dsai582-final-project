@@ -56,7 +56,7 @@ STEP 1 - PLAN. Write one JSON object in a ```json block with these keys:
   "constants": list of {{"symbol": str, "value": number, "unit": str}} for any physical constants you use (e.g. g);
   "target":    {{"symbol": str, "unit": {unit}}};
   "principles": list of the physical laws you will apply;
-  "limits":    up to 3 limiting cases {{"symbol": str, "to": "0" or "oo" or a number,
+  "limits":    up to 3 limiting cases {{"symbol": str, "to": "0", "oo", a number or another symbol,
                "expected": expression the RESULT must reduce to, "why": str}}.
 Symbol names must be valid Python identifiers (e.g. m1, v0, theta, k_B).
 

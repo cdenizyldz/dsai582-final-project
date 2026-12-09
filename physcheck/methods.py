@@ -20,7 +20,7 @@ from collections import Counter
 from . import prompts as P
 from .grader import last_boxed, numbers_match, parse_number
 from .runner import AGENT_EPILOGUE, extract_agent_expr, run_python
-from .units import CONSTANTS, clean_unit, to_si
+from .units import clean_unit, to_si
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKERS = min(8, os.cpu_count() or 2)  # tool calls of different problems run in parallel
@@ -242,16 +242,15 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
         out["errors"].append("no ```python block found")
         return out
     run = run_python(code, epilogue=AGENT_EPILOGUE)
-    expr_text = extract_agent_expr(run["stdout"]) if run["ok"] else None
-    if expr_text is None:
+    result = extract_agent_expr(run["stdout"]) if run["ok"] else None
+    if result is None:
         out["errors"].append("the program failed: " + (run["stderr"].strip()[-600:] or "no output"))
         return out
-    out["expr"] = expr_text
+    out["expr"] = result["expr"]
 
-    # symbol table: default constants first, then the plan's constants and knowns
+    # symbol table from the plan (constants are not filled in silently: an
+    # undeclared symbol is reported back to the agent)
     values, units = {}, {}
-    for name, (val, unit) in CONSTANTS.items():
-        values[name], units[name] = val, unit
     for q in plan["constants"] + plan["knowns"]:
         try:
             values[str(q["symbol"])] = to_si(float(q["value"]), q.get("unit"))
@@ -261,7 +260,8 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
     target = plan.get("target") if isinstance(plan.get("target"), dict) else {}
     target_unit = clean_unit(item.get("unit")) or target.get("unit") or "1"
 
-    res = run_checks({"expr": expr_text, "values": values, "units": units,
+    res = run_checks({"expr": result["expr"], "srepr": result["srepr"],
+                      "values": values, "units": units,
                       "target_unit": target_unit, "limits": plan["limits"]})
     out["value"], out["dim"], out["lim"] = res["value"], res["dim"], res["lim"]
     out["errors"] += res["errors"]

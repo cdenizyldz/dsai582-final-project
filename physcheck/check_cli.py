@@ -39,19 +39,25 @@ def evaluate(p: dict) -> dict:
     out = {"value": None, "errors": [], "dim": None, "lim": None}
     units, values = p["units"], p["values"]
     try:
-        expr = sp.sympify(p["expr"], locals={n: sp.Symbol(n) for n in units})
+        if p.get("srepr"):  # exact form printed by the agent's own program
+            expr = sp.sympify(p["srepr"])
+        else:
+            expr = sp.sympify(p["expr"], locals={n: sp.Symbol(n) for n in units})
     except Exception as exc:
         out["errors"].append(f"could not parse the result: {exc}")
         return out
 
     # 1) number: substitute the SI values, convert to the requested unit
-    leftover = sorted(str(s) for s in expr.free_symbols if str(s) not in values)
+    leftover = sorted(s.name for s in expr.free_symbols if s.name not in values)
     if leftover:
-        out["errors"].append(f"result contains symbols without a value in the plan: {leftover}")
+        out["errors"].append(
+            f"the result contains symbols that have no value in the plan: {leftover}; "
+            "add them to \"knowns\" or \"constants\" (with value and unit) or eliminate them")
     else:
         try:
             with time_limit(10):
-                si = complex(expr.subs({sp.Symbol(n): v for n, v in values.items()}).evalf())
+                si = complex(expr.xreplace({s: sp.Float(values[s.name])
+                                            for s in expr.free_symbols}).evalf())
             if abs(si.imag) > 1e-9 * max(1.0, abs(si.real)):
                 out["errors"].append(f"result is complex: {si}")
             elif si.real != si.real or abs(si.real) == float("inf"):
@@ -65,10 +71,11 @@ def evaluate(p: dict) -> dict:
             out["errors"].append(f"could not evaluate the result: {exc}")
 
     # 2) dimension check (only symbols that appear in the result matter)
-    used = {n: u for n, u in units.items() if sp.Symbol(n) in expr.free_symbols}
+    names = {s.name for s in expr.free_symbols}
+    used = {n: u for n, u in units.items() if n in names}
     try:
         with time_limit(10):
-            out["dim"] = check_dimensions(p["expr"], used, p["target_unit"])
+            out["dim"] = check_dimensions(expr, used, p["target_unit"])
     except TimeoutError as exc:
         out["dim"] = {"tool": "dimension_check", "passed": False, "messages": [str(exc)],
                       "error": True}
@@ -76,7 +83,7 @@ def evaluate(p: dict) -> dict:
     # 3) limit check
     try:
         with time_limit(25):
-            out["lim"] = check_limits(p["expr"], p["limits"], list(units))
+            out["lim"] = check_limits(expr, p["limits"], sorted(set(units) | names))
     except TimeoutError as exc:
         out["lim"] = {"tool": "limit_check", "passed": False, "messages": [str(exc)],
                       "error": True}

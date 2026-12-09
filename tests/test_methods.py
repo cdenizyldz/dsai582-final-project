@@ -51,3 +51,19 @@ def test_code_baselines():
     for name in ["B3", "B4"]:
         rec = run_method(name, [ITEM], ScriptedLLM(pot))[0]
         assert grade(rec["pred"], ITEM["answer"], "NV"), (name, rec["pred"])
+
+
+def test_agent_symbol_names_and_missing_constant():
+    from physcheck.methods import evaluate_attempt
+    item = {"unit": "m/s^2", "problem": "", "subject": "x", "id": "e"}
+    plan = ('```json\n{"knowns": [{"symbol": "q", "value": 2e-6, "unit": "C"},'
+            '{"symbol": "E", "value": 500, "unit": "V/m"}, {"symbol": "m", "value": 1e-3, "unit": "g"}],'
+            '"target": {"symbol": "a", "unit": "m/s^2"}, "limits": [{"symbol": "E", "to": "0", "expected": "0"}]}\n```\n')
+    code = "```python\nq, E, m = symbols('q E m', positive=True)\nanswer_expr = q*E/m\n```"
+    att = evaluate_attempt(plan + code, item, True, True)
+    assert att["passed"], att
+    assert abs(att["value"] - 2e-6 * 500 / 1e-6) < 1e-6  # m = 1 mg -> a = 1000 m/s^2
+    # g used but never declared -> reported back, not silently filled in
+    code2 = "```python\nq, E, m, g = symbols('q E m g', positive=True)\nanswer_expr = q*E/m + g\n```"
+    att2 = evaluate_attempt(plan + code2, item, True, True)
+    assert not att2["passed"] and any("no value" in e for e in att2["errors"])

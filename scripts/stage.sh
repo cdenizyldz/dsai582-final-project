@@ -3,6 +3,7 @@
 # Every stage can be run again: finished work is skipped.
 set -eu
 cd "$(dirname "$0")/.."
+git pull -q 2>/dev/null || true   # pick up fixes pushed while a job runs
 source scripts/env.sh
 echo "[fp] stage $1, results in $R, model $MODEL ($BACKEND)"
 
