@@ -2,7 +2,8 @@
 
   python scripts/labels.py make RESULTS_DIR OUT_DIR
       grader_audit.xlsx    from RESULTS_DIR/dev/grader_audit.csv   (100 grader decisions)
-      error_labels.xlsx    from RESULTS_DIR/test/errors_to_label.csv (wrong B0 answers)
+      error_labels.xlsx    from RESULTS_DIR/test/errors_to_label.csv (wrong B0 answers; with the
+                           problem text and reference solution when data/test.jsonl is present)
       error_relabel.xlsx   30 of the same answers in a new order, for the relabelling
   Both sheets are blind: the grader's verdict and the checks that fired are not shown.
 
@@ -42,6 +43,20 @@ GUIDE = [
     ("other", "None of the above (explain in notes), including a truncated or missing answer."),
 ]
 SEED = 2026705036
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MAX_CELL = 32000  # a spreadsheet cell holds at most 32,767 characters
+
+
+def _jsonl(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return {r["id"]: r for r in map(json.loads, f)}
+
+
+def _cell(text):
+    text = text or ""
+    return text if len(text) <= MAX_CELL else text[:MAX_CELL] + " [cut]"
 
 
 def read_csv(path):
@@ -126,14 +141,26 @@ def make(results, out):
     err_csv = os.path.join(results, "test", "errors_to_label.csv")
     if os.path.exists(err_csv):
         rows = read_csv(err_csv)
+        # The full B0 solution (the CSV keeps only its end) and, when the problem file is present
+        # locally (data/ is not in the repository), the problem text and the reference solution.
+        b0 = _jsonl(os.path.join(results, "test", "B0.jsonl"))
+        items = _jsonl(os.path.join(ROOT, "data", "test.jsonl"))
+        for r in rows:
+            rec = b0.get(r["id"])
+            if rec and rec.get("trace") and isinstance(rec["trace"][0], str):
+                r["b0_solution"] = rec["trace"][0]
+            item = items.get(r["id"], {})
+            r["problem"] = item.get("problem", "(not in the repository: see UGPhysics under this id)")
+            r["reference"] = item.get("solution", "")
         for name, subset in (("error_labels.xlsx", rows),
                              ("error_relabel.xlsx", random.Random(SEED).sample(rows, min(30, len(rows))))):
             wb = Workbook()
             wb.remove(wb.active)
-            sheet(wb, "label", ["problem id", "subject", "gold answer", "B0 answer", "B0 solution (end)",
-                                "error type", "notes"],
-                  [[r["id"], r["subject"], r["gold"], r["b0_answer"], r["b0_solution"], "", ""]
-                   for r in subset], [28, 20, 18, 14, 90, 20, 30], "F", ERROR_TYPES)
+            sheet(wb, "label", ["problem id", "subject", "problem", "reference solution", "B0 solution",
+                                "gold answer", "B0 answer", "error type", "notes"],
+                  [[r["id"], r["subject"], _cell(r["problem"]), _cell(r["reference"]),
+                    _cell(r["b0_solution"]), r["gold"], r["b0_answer"], "", ""]
+                   for r in subset], [22, 14, 50, 50, 70, 14, 14, 20, 30], "H", ERROR_TYPES)
             g = wb.create_sheet("error types")
             g.append(["error type", "meaning"])
             for t, d in GUIDE:
@@ -155,7 +182,10 @@ def kappa(a, b):
 
 
 def col(path, sheet_name, key_col, val_col):
+    """{key: value} from two columns of a sheet; a column is a 0-based index or a header name."""
     ws = load_workbook(path)[sheet_name]
+    header = [c.value for c in ws[1]]
+    key_col, val_col = (header.index(c) if isinstance(c, str) else c for c in (key_col, val_col))
     out = {}
     for row in ws.iter_rows(min_row=2, values_only=True):
         if row[key_col] is not None and row[val_col] not in (None, ""):
@@ -171,6 +201,7 @@ def score(results, out):
         human = col(audit_xlsx, "audit", 0, 6)
         judged = [(r, human[i + 1]) for i, r in enumerate(rows) if human.get(i + 1) in ("yes", "no")]
         agree = sum((h == "yes") == (r["grader_says_correct"] == "True") for r, h in judged)
+        summary["audit_human"] = {str(k): v for k, v in human.items()}  # row -> the hand verdict
         summary["NAudit"] = len(judged)
         summary["AuditAgree"] = f"{100 * agree / max(1, len(judged)):.0f}\\%"
         summary["audit_disagreements"] = [{"id": r["id"], "condition": r["condition"], "gold": r["gold"],
@@ -179,7 +210,8 @@ def score(results, out):
     lab_xlsx = os.path.join(out, "error_labels.xlsx")
     if os.path.exists(lab_xlsx):
         rows = {r["id"]: r for r in read_csv(os.path.join(results, "test", "errors_to_label.csv"))}
-        labels = col(lab_xlsx, "label", 0, 5)
+        labels = col(lab_xlsx, "label", "problem id", "error type")
+        summary["labels"] = labels  # problem id -> error type (the sheets hold problem texts and stay private)
         summary["NLabelled"] = len(labels)
         summary["error_types"] = dict(Counter(labels.values()))
         table = {}
@@ -197,7 +229,8 @@ def score(results, out):
         summary["by_type"] = table
         rel_xlsx = os.path.join(out, "error_relabel.xlsx")
         if os.path.exists(rel_xlsx):
-            again = col(rel_xlsx, "label", 0, 5)
+            again = col(rel_xlsx, "label", "problem id", "error type")
+            summary["relabels"] = again
             both = [i for i in again if i in labels]
             if both:
                 summary["NRelabel"] = len(both)
