@@ -51,6 +51,15 @@ bash scripts/stage.sh test          # 256 problems, all conditions, analysis
 python analyze.py --split test      # tables, statistics and figure from the saved runs
 ```
 
+### Demonstrations (no GPU needed)
+
+```bash
+python scripts/demo.py tools                     # both checks and the grader on an Atwood machine
+python scripts/demo.py replay --file results/test/P.jsonl --id <problem id>
+                                                 # re-run the tools on stored agent replies, attempt by attempt
+python scripts/demo.py agent --split dev --n 1   # live agent on one problem (GPU + vLLM)
+```
+
 Runs are resumable: results are appended in chunks and finished problems are skipped. On Colab, open `notebooks/final_colab.ipynb`: the launcher cell starts `scripts/next.sh` in the background, which works through the commands in `scripts/queue.txt`; results go to Google Drive when it is mounted.
 
 ## Layout
