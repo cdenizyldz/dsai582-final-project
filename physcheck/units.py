@@ -35,6 +35,17 @@ def _outer_parens(u: str) -> bool:
     return True
 
 
+# Words a model writes as the "unit" of a plain count. pint would read "turn" or
+# "cycle" as an angle of 2*pi rad, which multiplies a solenoid's N by 2*pi.
+COUNT_WORDS = {
+    "turn", "turns", "loop", "loops", "winding", "windings", "coil", "coils", "count",
+    "counts", "number", "times", "cycle", "cycles", "piece", "pieces", "item", "items",
+    "particle", "particles", "electron", "electrons", "photon", "photons", "atom", "atoms",
+    "molecule", "molecules", "ion", "ions", "person", "people", "unitless", "unit",
+    "units", "slit", "slits", "line", "lines", "plate", "plates", "step", "steps",
+}
+
+
 def clean_unit(unit: str | None) -> str:
     """Turn LaTeX-ish unit strings from the dataset or the model into pint syntax."""
     if unit is None:
@@ -54,7 +65,7 @@ def clean_unit(unit: str | None) -> str:
         u = u[1:-1].strip()
     if u != "degC" and "degC" in u:  # inside a compound unit a degree is a difference
         u = u.replace("degC", "delta_degC")
-    if u in ("", "1", "-", "none", "None", "dimensionless"):
+    if u in ("", "1", "-", "none", "None", "dimensionless") or u.lower() in COUNT_WORDS:
         return ""
     if u in ("degC", "degree C", "deg C"):
         return "degC"

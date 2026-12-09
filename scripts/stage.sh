@@ -1,5 +1,5 @@
 #!/bin/bash
-# One stage of the experiment. Usage: bash scripts/stage.sh <setup|smoke|dev|test>
+# One stage of the experiment. Usage: bash scripts/stage.sh <setup|smoke|dev|test|lab>
 # Every stage can be run again: finished work is skipped.
 set -eu
 cd "$(dirname "$0")/.."
@@ -32,6 +32,10 @@ case "$1" in
         --results "$R" --model "$MODEL" --backend "$BACKEND"
     python analyze.py --split test --results "$R"
     python analyze.py --split test --results "$R" --export-errors
+    ;;
+  lab)  # development runs on dev, kept apart from the reported results
+    python run_experiment.py run --split dev --methods "${METHODS:-B0,P}" ${N:+--n $N} \
+        --results "$DRIVE_DIR/lab/${LAB:-lab}" --overwrite --model "$MODEL" --backend "$BACKEND"
     ;;
   *) echo "unknown stage $1"; exit 1 ;;
 esac

@@ -217,7 +217,11 @@ def _number(x) -> float:
     """A plan value as a float; also accepts arithmetic such as 4*pi*10**-7."""
     if isinstance(x, (int, float)) and not isinstance(x, bool):
         return float(x)
-    v = complex(sympy.sympify(str(x).replace("^", "**")).evalf())
+    text = str(x).strip()
+    text = re.sub(r"\b(sp|sympy|math|np|numpy)\.", "", text)       # sp.pi -> pi
+    for a, b in (("×", "*"), ("·", "*"), ("^", "**"), ("π", "pi"), ("−", "-")):
+        text = text.replace(a, b)
+    v = complex(sympy.sympify(text, locals={"pi": sympy.pi, "e": sympy.E}).evalf())
     if abs(v.imag) > 1e-12:
         raise ValueError("complex value")
     return v.real
@@ -319,7 +323,8 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
 
     res = run_checks({"expr": result["expr"], "srepr": result["srepr"],
                       "values": values, "units": units,
-                      "target_unit": target_unit, "limits": plan["limits"]})
+                      "target_unit": target_unit, "limits": plan["limits"],
+                      "screen_limits": use_dim})
     out["value"], out["dim"], out["lim"] = res["value"], res["dim"], res["lim"]
     out["errors"] += res["errors"]
     ok = not out["errors"] and out["value"] is not None
@@ -346,6 +351,16 @@ def _report(att: dict, use_dim: bool, use_lim: bool) -> str:
     return "\n".join(lines) or "- unknown problem"
 
 
+def _rank(att: dict, use_dim: bool, use_lim: bool) -> tuple:
+    """How strongly the enabled tools vouch for an attempt (higher is better):
+    has a value, then passes the dimension check, then the limit check, then no errors."""
+    if att["value"] is None:
+        return (0, 0, 0, 0)
+    dim_ok = not use_dim or bool(att["dim"] and att["dim"]["passed"])
+    lim_ok = not use_lim or bool(att["lim"] and att["lim"]["passed"])
+    return (1, int(dim_ok), int(lim_ok), int(not att["errors"]))
+
+
 def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=2048):
     """P (both checks), P-D (dimension only), P-L (limits only), P-0 (no checks)."""
     name = {(True, True): "P", (True, False): "P-D", (False, True): "P-L",
@@ -354,6 +369,7 @@ def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=20
     convs = [msgs(P.AGENT.format(problem=P.problem_block(it), unit=target_unit_hint(it)))
              for it in items]
     active = list(range(len(items)))
+    best = [None] * len(items)
     for attempt in range(max_revisions + 1):
         outs = llm.chat([convs[i] for i in active], max_tokens=max_tokens)
         attempts = parallel(evaluate_attempt, [(gens[0].text, items[i], use_dim, use_lim)
@@ -363,12 +379,17 @@ def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=20
             rec, text = recs[i], gens[0].text
             account(rec, gens)
             rec["trace"].append({"attempt": attempt, "text": text, **att})
-            if att["value"] is not None:
-                rec["pred"] = fmt(att["value"])  # keep the latest usable answer
+            # The answer changes only when the tools vouch for a later attempt more
+            # strongly than for the one kept so far (ties keep the earlier answer).
+            rank = _rank(att, use_dim, use_lim)
+            if attempt == 0 or rank > best[i]:
+                best[i] = rank
+                rec["pred"] = fmt(att["value"])
+                rec["chosen_attempt"] = attempt
+                rec["flagged"] = not att["passed"]  # answered, but the checks failed
             if attempt == 0:
                 rec["first_pred"] = fmt(att["value"])
             if att["passed"]:
-                rec["flagged"] = False
                 continue
             if attempt < max_revisions:
                 convs[i] = convs[i] + [
@@ -376,8 +397,6 @@ def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=20
                     {"role": "user", "content": P.AGENT_REVISE.format(
                         report=_report(att, use_dim, use_lim))}]
                 still.append(i)
-            else:
-                rec["flagged"] = True  # answered, but checks never passed
         active = still
         if not active:
             break

@@ -117,3 +117,22 @@ def test_grade_expression():
     assert grade("\\sqrt{2 g h}", "\\sqrt{2gh}".replace("gh", "g h"), "EX")
     assert grade("m_1 g", "g m1", "EX")
     assert not grade("2 g h", "\\sqrt{2 g h}", "EX")
+
+
+def test_count_units_are_plain_numbers():
+    from physcheck.units import clean_unit, to_si
+    assert clean_unit("turns") == ""
+    assert to_si(1000, "turns") == 1000.0          # not 1000 * 2*pi rad
+    assert abs(to_si(60, "revolution/minute") - 2 * 3.141592653589793) < 1e-9
+
+
+def test_limit_expectations_with_wrong_units_are_set_aside():
+    from physcheck.dimensions import screen_limit_cases
+    units = {"m1": "kg", "m2": "kg", "g": "m/s^2"}
+    cases = [{"symbol": "m2", "to": "0", "expected": "g"},          # acceleration, not force
+             {"symbol": "m2", "to": "0", "expected": "m1*g"},       # a force: kept
+             {"symbol": "m1", "to": "0", "expected": "0"},          # 0 fits any unit
+             {"symbol": "m1", "to": "oo", "expected": "mu*g"}]      # unknown symbol
+    keep, skipped = screen_limit_cases(cases, units, "N")
+    assert [c["expected"] for c in keep] == ["m1*g", "0"]
+    assert len(skipped) == 2

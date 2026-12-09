@@ -16,7 +16,7 @@ from contextlib import contextmanager
 
 import sympy as sp
 
-from .dimensions import check_dimensions
+from .dimensions import check_dimensions, screen_limit_cases
 from .limits import check_limits
 from .units import from_si
 
@@ -80,13 +80,23 @@ def evaluate(p: dict) -> dict:
         out["dim"] = {"tool": "dimension_check", "passed": False, "messages": [str(exc)],
                       "error": True}
 
-    # 3) limit check
+    # 3) limit check. With the dimension tool on ("screen_limits"), a case whose
+    #    expected value has the wrong units is set aside first: it is a mistake in the
+    #    expectation, not evidence about the result.
+    cases, skipped = p["limits"], []
+    if p.get("screen_limits"):
+        cases, skipped = screen_limit_cases(cases, units, p["target_unit"])
     try:
-        with time_limit(25):
-            out["lim"] = check_limits(expr, p["limits"], sorted(set(units) | names))
+        if skipped and not cases:
+            out["lim"] = {"tool": "limit_check", "passed": True, "messages": [], "cases": [],
+                          "vacuous": True}
+        else:
+            with time_limit(25):
+                out["lim"] = check_limits(expr, cases, sorted(set(units) | names))
     except TimeoutError as exc:
         out["lim"] = {"tool": "limit_check", "passed": False, "messages": [str(exc)],
                       "error": True}
+    out["lim"]["skipped"] = skipped
     return out
 
 

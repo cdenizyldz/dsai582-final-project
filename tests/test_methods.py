@@ -67,3 +67,30 @@ def test_agent_symbol_names_and_missing_constant():
     code2 = "```python\nq, E, m, g = symbols('q E m g', positive=True)\nanswer_expr = q*E/m + g\n```"
     att2 = evaluate_attempt(plan + code2, item, True, True)
     assert not att2["passed"] and any("no value" in e for e in att2["errors"])
+
+
+def test_program_block_not_output_block():
+    from physcheck.methods import DEFINES_ANSWER, PRINTS, code_block
+    reply = "```python\nx = 2\nprint(x)\n```\nOutput:\n```python\n2\n```"
+    assert code_block(reply, "python", PRINTS).startswith("x = 2")
+    reply = "```python\nanswer_expr = a\n```\n```python\n3.0\n```"
+    assert code_block(reply, "python", DEFINES_ANSWER).startswith("answer_expr")
+
+
+def test_plan_values_may_be_short_expressions():
+    from physcheck.methods import _number
+    assert abs(_number("4*pi*1e-7") - 1.2566370614359173e-06) < 1e-15
+    assert abs(_number("sp.pi") - 3.141592653589793) < 1e-12
+
+
+def test_selection_keeps_first_answer_unless_tools_vouch_for_a_later_one():
+    from physcheck.methods import _rank
+    dim_ok = {"passed": True}
+    dim_bad = {"passed": False}
+    first = {"value": 1.0, "errors": [], "dim": dim_ok, "lim": dim_bad}
+    same = {"value": 2.0, "errors": [], "dim": dim_ok, "lim": dim_bad}
+    better = {"value": 3.0, "errors": [], "dim": dim_ok, "lim": dim_ok}
+    assert not _rank(same, True, True) > _rank(first, True, True)
+    assert _rank(better, True, True) > _rank(first, True, True)
+    # with only the dimension tool on, a limit pass is not a reason to switch
+    assert not _rank(better, True, False) > _rank(first, True, False)

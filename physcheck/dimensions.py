@@ -105,3 +105,45 @@ def check_dimensions(expr, symbol_units: dict[str, str], target_unit: str | None
         report["messages"] = [f"check could not run: {exc}"]
         report["error"] = True
     return report
+
+
+def screen_limit_cases(cases: list, symbol_units: dict[str, str],
+                       target_unit: str | None) -> tuple[list, list]:
+    """Split limiting cases into usable ones and ones whose expected value cannot be
+    right on dimensional grounds (units used to check the limit tool's input).
+
+    A case is set aside when its expected value is a nonzero expression whose dimension
+    differs from the target's, or uses a symbol that has no unit in the plan. Such a case
+    says nothing about the result, so the limit check does not count it.
+    """
+    try:
+        target = parse_dimension(target_unit)
+    except Exception:
+        return list(cases or []), []
+    keep, skipped = [], []
+    for case in cases or []:
+        if not isinstance(case, dict):
+            continue
+        text = str(case.get("expected", "")).strip()
+        if text in ("0", "0.0", "oo", "-oo", "inf", "-inf", "infinity", "-infinity", "+oo"):
+            keep.append(case)
+            continue
+        try:
+            expr = sp.sympify(text, locals={n: sp.Symbol(n) for n in symbol_units})
+            unknown = sorted(str(x) for x in expr.free_symbols if str(x) not in symbol_units)
+            if unknown:
+                skipped.append({"case": case, "reason": f"uses symbols without a unit: {unknown}"})
+                continue
+            dims = {n: parse_dimension(symbol_units[str(x)])
+                    for x in expr.free_symbols for n in [str(x)]}
+            problems: list[str] = []
+            d = _dim_of(expr, dims, problems)
+            if problems or d != target:
+                skipped.append({"case": case, "reason": f"expected value has [{dim_str(d)}], "
+                                f"the result needs [{dim_str(target)}]"})
+                continue
+        except Exception as exc:  # unreadable expectation: let the limit check report it
+            keep.append(case)
+            continue
+        keep.append(case)
+    return keep, skipped
