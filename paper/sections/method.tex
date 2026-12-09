@@ -4,29 +4,36 @@
 \centering
 \resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[
-  node distance=4mm and 5mm,
-  box/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=8mm, inner sep=3pt, fill=white},
-  tool/.style={box, fill=red!8, draw=red!60!black, thick},
-  arr/.style={-{Stealth[length=2mm]}, thick}]
-\node[box] (q) {Problem\\(text + unit)};
-\node[box, right=of q] (plan) {\textbf{Solve + plan}\\boxed answer; JSON of\\knowns, units, limits};
-\node[box, right=of plan] (solve) {\textbf{Formula} (SymPy)\\function\\\texttt{answer(...)}};
-\node[tool, below=7mm of solve, xshift=-14mm] (dim) {Dimension\\check};
-\node[tool, right=3mm of dim] (lim) {Limit\\check};
-\node[box, below=7mm of plan, xshift=-6mm] (rev) {\textbf{Revise}\\from tool report\\($\le 2$ times)};
-\node[box, right=6mm of solve] (ans) {\textbf{Answer}\\number in\\target unit};
-\node[box, below=7mm of ans, fill=gray!10] (grader) {Grader\\(outside loop)};
-\draw[arr] (q) -- (plan);
-\draw[arr] (plan) -- (solve);
-\draw[arr] (solve) -- (dim);
-\draw[arr] (solve) -- (lim);
-\draw[arr] (dim.west) -- node[above, font=\scriptsize]{fail} (rev.east);
-\draw[arr] (rev.north) -- ++(0,3mm) -| (plan.south);
-\draw[arr] (lim.east) -| node[pos=0.25, above, font=\scriptsize]{pass} (ans.south west);
-\draw[arr] (solve) -- (ans);
+  box/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=9mm, inner sep=3pt, fill=white},
+  tool/.style={box, fill=red!8, draw=red!60!black, thick, minimum width=19mm},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt}]
+\node[box] (q) at (0,0) {Problem\\(text + unit)};
+\node[box] (s1) at (2.9,0) {\textbf{1 Solve}\\step by step,\\boxed answer};
+\node[box] (s2) at (6.5,0) {\textbf{2 Plan} (JSON): values,\\units, limiting cases\\\textbf{3 Formula}: SymPy \texttt{answer(...)}};
+\node[tool] (dim) at (4.4,-2.0) {Dimension\\check};
+\node[tool] (lim) at (6.5,-2.0) {Limit\\check};
+\node[tool] (cons) at (8.6,-2.0) {Formula value\\= boxed?};
+\node[box] (rev) at (2.9,-3.9) {\textbf{Revise} from the\\tool reports ($\le 2$)};
+\node[box] (ans) at (8.6,-3.9) {\textbf{Answer}: boxed number\\(flagged if a check fails)};
+\node[box, fill=gray!10] (grader) at (11.6,-3.9) {Grader\\(outside loop)};
+\draw[arr] (q) -- (s1);
+\draw[arr] (s1) -- (s2);
+\draw[thick] (s2.south) -- (6.5,-1.05);
+\draw[thick] (4.4,-1.05) -- (8.6,-1.05);
+\draw[arr] (4.4,-1.05) -- (dim.north);
+\draw[arr] (6.5,-1.05) -- (lim.north);
+\draw[arr] (8.6,-1.05) -- (cons.north);
+\draw[thick] (dim.south) -- (4.4,-2.95);
+\draw[thick] (lim.south) -- (6.5,-2.95);
+\draw[thick] (cons.south) -- (8.6,-2.95);
+\draw[thick] (4.4,-2.95) -- (8.6,-2.95);
+\draw[arr] (4.4,-2.95) |- node[lab, pos=0.3, right=1pt] {a check fails} (rev.east);
+\draw[arr] (8.6,-2.95) -- node[lab, right=1pt] {all pass} (ans.north);
+\draw[arr] (rev.north) -- node[lab, left=1pt] {new reply} (s1.south);
 \draw[arr, dashed] (ans) -- (grader);
 \end{tikzpicture}}
-\caption{The proposed agent (condition P). The highlighted checks are the intervention. The harness substitutes the plan's values into the symbolic result; the grader never takes part in the loop.}
+\caption{The proposed agent (condition P). The model replies in three parts; the highlighted checks are the intervention. The harness substitutes the plan's values into the formula; the grader never takes part in the loop.}
 \label{fig:agent}
 \end{figure}
 
