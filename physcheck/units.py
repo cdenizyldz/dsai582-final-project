@@ -1,0 +1,118 @@
+"""Units and physical dimensions.
+
+A *dimension* is stored as a dict from base dimension to an exponent,
+for example velocity = {"length": 1, "time": -1}. Exponents are
+Fractions so that sqrt(length) is exact.
+
+We use pint only to read unit strings such as "kg*m/s^2" or "km/h";
+everything after that is plain Python so the checks are easy to follow.
+"""
+from __future__ import annotations
+
+import re
+from fractions import Fraction
+
+import pint
+
+UREG = pint.UnitRegistry()
+Q_ = UREG.Quantity
+
+BASE_DIMS = ["length", "mass", "time", "current", "temperature", "substance", "luminosity"]
+_SHORT = {"length": "L", "mass": "M", "time": "T", "current": "I",
+          "temperature": "Θ", "substance": "N", "luminosity": "J"}
+
+DIMENSIONLESS: dict[str, Fraction] = {}
+
+
+def clean_unit(unit: str | None) -> str:
+    """Turn LaTeX-ish unit strings from the dataset or the model into pint syntax."""
+    if unit is None:
+        return ""
+    u = str(unit).strip().strip("$").strip()
+    u = re.sub(r"\\(mathrm|text|rm)\s*\{([^{}]*)\}", r"\2", u)
+    for a, b in [ ("\\,", " "), ("\\cdot", "*"),
+                 ("\\times", "*"), ("\\Omega", "ohm"), ("\\mu", "u"), ("μ", "u"),
+                 ("^\\circ", "deg"), ("°", "deg"), ("{", "("), ("}", ")"), ("\\", "")]:
+        u = u.replace(a, b)
+    u = u.replace("()", "")
+    if u in ("", "1", "-", "none", "None", "dimensionless"):
+        return ""
+    if u in ("degC", "degree C", "deg C"):
+        return "degC"
+    if u in ("K", "k"):
+        return "kelvin"
+    return u
+
+
+def parse_dimension(unit: str | None) -> dict[str, Fraction]:
+    """Unit string -> dimension dict. '' or '1' means dimensionless."""
+    u = clean_unit(unit)
+    if not u:
+        return {}
+    dimensionality = UREG.parse_expression(u).dimensionality
+    out = {}
+    for key, power in dimensionality.items():
+        name = key.strip("[]")
+        if name not in BASE_DIMS:
+            raise ValueError(f"unsupported base dimension {key} in '{unit}'")
+        out[name] = Fraction(power).limit_denominator(12)
+    return {k: v for k, v in out.items() if v != 0}
+
+
+def dim_mul(a: dict, b: dict) -> dict:
+    out = dict(a)
+    for k, v in b.items():
+        out[k] = out.get(k, Fraction(0)) + v
+    return {k: v for k, v in out.items() if v != 0}
+
+
+def dim_pow(a: dict, p: Fraction) -> dict:
+    return {k: v * p for k, v in a.items() if v * p != 0}
+
+
+def dim_str(d: dict) -> str:
+    if not d:
+        return "1 (dimensionless)"
+    parts = []
+    for k in BASE_DIMS:
+        if k in d:
+            p = d[k]
+            parts.append(_SHORT[k] if p == 1 else f"{_SHORT[k]}^{p}")
+    return " ".join(parts)
+
+
+def to_si(value: float, unit: str | None) -> float:
+    """Express a value given in `unit` in SI base units (magnitude only)."""
+    u = clean_unit(unit)
+    if not u:
+        return float(value)
+    return float(Q_(value, u).to_base_units().magnitude)
+
+
+def from_si(value_si: float, unit: str | None) -> float:
+    """Inverse of to_si: SI base magnitude -> magnitude in `unit`."""
+    u = clean_unit(unit)
+    if not u:
+        return float(value_si)
+    base_unit = Q_(1.0, u).to_base_units().units
+    return float(Q_(value_si, base_unit).to(u).magnitude)
+
+
+# Common constants the model may use without declaring them.
+# name -> (SI value, SI unit)
+CONSTANTS = {
+    "g": (9.81, "m/s^2"),
+    "G": (6.674e-11, "m^3/(kg*s^2)"),
+    "c": (2.998e8, "m/s"),
+    "h": (6.626e-34, "J*s"),
+    "hbar": (1.0546e-34, "J*s"),
+    "k_B": (1.381e-23, "J/K"),
+    "e": (1.602e-19, "C"),
+    "epsilon_0": (8.854e-12, "F/m"),
+    "mu_0": (1.2566e-6, "H/m"),
+    "R": (8.314, "J/(mol*K)"),
+    "N_A": (6.022e23, "1/mol"),
+    "sigma": (5.670e-8, "W/(m^2*K^4)"),
+    "m_e": (9.109e-31, "kg"),
+    "m_p": (1.673e-27, "kg"),
+}

@@ -1,0 +1,9 @@
+sympy>=1.13
+pint>=0.24
+numpy
+matplotlib
+pytest
+huggingface_hub
+# GPU machine only:
+# vllm            (fast backend, default)
+# transformers    (fallback backend: --backend hf)

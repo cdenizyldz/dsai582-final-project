@@ -1,0 +1,89 @@
+"""UGPhysics loading and the fixed dev/test split.
+
+Data: https://huggingface.co/datasets/UGPhysics/ugphysics (one folder per
+subject with en.jsonl / zh.jsonl). We keep English problems with ONE answer
+of the allowed types from mechanics, thermodynamics and electromagnetism,
+then draw a stratified (by subject) random sample with a fixed seed.
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+from collections import defaultdict
+
+SUBJECTS = ["ClassicalMechanics", "TheoreticalMechanics", "Thermodynamics",
+            "ClassicalElectromagnetism", "Electrodynamics"]
+SEED = 2026705036
+
+
+def download(target_dir: str = "data/ugphysics") -> str:
+    """Download the dataset from Hugging Face (run this on Colab)."""
+    from huggingface_hub import snapshot_download
+    snapshot_download(repo_id="UGPhysics/ugphysics", repo_type="dataset", local_dir=target_dir)
+    return target_dir
+
+
+def _read_jsonl(path: str) -> list[dict]:
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS) -> list[dict]:
+    """All eligible problems, each normalised to a small dict."""
+    pool = []
+    for subject in subjects:
+        path = os.path.join(data_dir, subject, "en.jsonl")
+        for i, raw in enumerate(_read_jsonl(path)):
+            if raw.get("is_multiple_answer"):
+                continue
+            atype = str(raw.get("answer_type", "")).strip()
+            if atype not in answer_types:
+                continue
+            answers = raw.get("answers")
+            if isinstance(answers, list):
+                if len(answers) != 1:
+                    continue
+                answers = answers[0]
+            pool.append({
+                "id": f"{subject}-{raw.get('index', i)}",
+                "subject": subject,
+                "problem": raw["problem"],
+                "answer": str(answers),
+                "answer_type": atype,
+                "unit": raw.get("unit") or "",
+                "solution": raw.get("solution", ""),
+            })
+    return pool
+
+
+def split(pool: list[dict], n_dev: int = 64, n_test: int = 160, seed: int = SEED):
+    """Stratified by subject: each subject contributes in proportion to its size."""
+    rng = random.Random(seed)
+    by_subject = defaultdict(list)
+    for p in pool:
+        by_subject[p["subject"]].append(p)
+    for items in by_subject.values():
+        rng.shuffle(items)
+    total = len(pool)
+    dev, test = [], []
+    for subject, items in sorted(by_subject.items()):
+        share = len(items) / total
+        k_dev, k_test = round(n_dev * share), round(n_test * share)
+        dev += items[:k_dev]
+        test += items[k_dev:k_dev + k_test]
+    rng.shuffle(dev)
+    rng.shuffle(test)
+    return dev[:n_dev], test[:n_test]
+
+
+def save_split(dev, test, out_dir: str = "data") -> None:
+    os.makedirs(out_dir, exist_ok=True)
+    for name, items in (("dev", dev), ("test", test)):
+        with open(os.path.join(out_dir, f"{name}.jsonl"), "w", encoding="utf-8") as f:
+            for it in items:
+                f.write(json.dumps(it, ensure_ascii=False) + "\n")
+
+
+def load_split(name: str, data_dir: str = "data") -> list[dict]:
+    return _read_jsonl(os.path.join(data_dir, f"{name}.jsonl"))
