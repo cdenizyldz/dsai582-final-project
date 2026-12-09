@@ -103,7 +103,8 @@ def main(results: str) -> None:
         for k, v in sorted(macros.items()):
             f.write(f"\\newcommand{{\\{k}}}{{{v}}}\n")
     for src, dst in [("test/tables.tex", "tables_test.tex"), ("dev/tables.tex", "tables_dev.tex"),
-                     ("test/acc_vs_tokens.png", "acc_vs_tokens.png")]:
+                     ("test/acc_vs_tokens.png", "acc_vs_tokens.png"),
+                     ("labels_table.tex", "labels_table.tex")]:
         path = os.path.join(results, src)
         if os.path.exists(path):
             shutil.copy(path, os.path.join(out, dst))

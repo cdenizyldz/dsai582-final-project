@@ -302,11 +302,13 @@ def export_errors(split_dir, n_max=120):
             continue
         pr = p.get(i) if p else None
         t = pr["trace"][0] if pr else {}
+        dim, lim = t.get("dim") or {}, t.get("lim") or {}
         rows.append({
             "id": i, "subject": r["subject"], "gold": r["gold"], "b0_answer": r["pred"],
             "b0_solution": r["trace"][0][-2500:],
-            "P_dim_fired": None if not pr else not (t.get("dim") or {}).get("passed", False),
-            "P_lim_fired": None if not pr else not (t.get("lim") or {}).get("passed", False),
+            # None: the check could not run on P's first attempt (no formula, unreadable unit)
+            "P_dim_fired": None if not dim or dim.get("error") else not dim.get("passed", False),
+            "P_lim_fired": None if not lim or lim.get("error") else not lim.get("passed", False),
             "P_correct": None if not pr else pr["correct"],
             "error_type": "", "notes": ""})
     RNG.shuffle(rows)
