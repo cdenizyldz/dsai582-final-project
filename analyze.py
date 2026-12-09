@@ -16,6 +16,7 @@ import csv
 import glob
 import json
 import os
+from collections import Counter
 from math import comb
 
 import numpy as np
@@ -84,6 +85,69 @@ def fmt(x, d=3):
     return "n/a" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.{d}f}"
 
 
+DETECTORS = ("dimension check", "limit check", "either check", "formula mismatch", "any signal")
+
+
+def first_attempt_signals(first):
+    """What the tools said about each first attempt. `usable`: the attempt gave an answer
+    and a formula that ran, so the checks could judge it; detector statistics use these."""
+    usable = np.array([t.get("value") is not None and not t.get("errors")
+                       and t.get("formula_value", t.get("value")) is not None for t in first])
+    dim = np.array([not (t.get("dim") or {}).get("passed", False) for t in first])
+    lim = np.array([not (t.get("lim") or {}).get("passed", False) for t in first])
+    mis = np.array([t.get("agree") is False for t in first])
+    return {"usable": usable, "dimension check": dim, "limit check": lim,
+            "either check": dim | lim, "formula mismatch": mis, "any signal": dim | lim | mis,
+            "plain": np.array([bool(t.get("plain")) for t in first]),
+            "lim_noeval": np.array([bool((t.get("lim") or {}).get("error")) or any(
+                "error" in c for c in (t.get("lim") or {}).get("cases", [])) for t in first])}
+
+
+def detection(sig, wrong):
+    """Each signal as a detector of wrong first answers, on the usable first attempts.
+    Lift = precision / base error rate (1 = no better than flagging at random)."""
+    u = sig["usable"]
+    base = float(wrong[u].mean()) if u.any() else float("nan")
+    out = {}
+    for label in DETECTORS:
+        d = detector_stats(sig[label][u], wrong[u]) if u.any() else \
+            {"fire_rate": float("nan"), "precision": float("nan"), "recall": float("nan"),
+             "fired": 0, "wrong": 0}
+        d = {k: float(v) for k, v in d.items()}
+        d["lift"] = d["precision"] / base if base and base == base else float("nan")
+        out[label] = d
+    return out, base
+
+
+def same_answer(a, b):
+    """Two stored predictions give the same number (within the grading tolerance)."""
+    va, vb = parse_number(a), parse_number(b)
+    if va is None or vb is None:
+        return va is None and vb is None
+    return numbers_match(va, vb)
+
+
+def failure_kind(t):
+    """Why the checks could not judge an attempt (None: they could)."""
+    errs = t.get("errors") or []
+    for prefix, kind in [("could not read the JSON plan", "no readable JSON plan"),
+                         ("no ```python block", "no formula code"),
+                         ("IndentationError", "formula code indented (IndentationError)"),
+                         ("the program failed", "formula program failed"),
+                         ("symbols that have no value", "formula keeps symbols without a value"),
+                         ("must be a number", "plan value not a number"),
+                         ("is not readable", "unit not readable")]:
+        if any(prefix in e for e in errs):
+            return kind
+    if errs:
+        return "other tool error"
+    if t.get("value") is None:
+        return "no answer"
+    if t.get("formula_value", t.get("value")) is None:
+        return "formula gave no value"
+    return None
+
+
 def analyze(split_dir):
     runs = load(split_dir)
     ids = sorted(set.intersection(*[set(r) for r in runs.values()]))
@@ -148,40 +212,39 @@ def analyze(split_dir):
     for name in [n for n in runs if n.startswith("P")]:
         recs = [runs[name][i] for i in ids]
         first = [r["trace"][0] for r in recs]
-        # detector statistics use first attempts with an answer and a formula that ran
-        answered = np.array([t.get("value") is not None and not t.get("errors")
-                             and t.get("formula_value", t.get("value")) is not None
-                             for t in first])
         wrong = np.array([not r.get("first_correct", False) for r in recs])
-        dim_fired = np.array([not (t.get("dim") or {}).get("passed", False) for t in first])
-        lim_fired = np.array([not (t.get("lim") or {}).get("passed", False) for t in first])
-        mismatch = np.array([t.get("agree") is False for t in first])
-        plain = np.array([bool(t.get("plain")) for t in first])
-        lim_noeval = np.array([bool((t.get("lim") or {}).get("error")) or any(
-            "error" in c for c in (t.get("lim") or {}).get("cases", [])) for t in first])
+        sig = first_attempt_signals(first)
+        answered = sig["usable"]
+        kinds = Counter(k for k in map(failure_kind, first) if k)
         st = {"first_acc": float(1 - wrong.mean()), "answered": float(answered.mean()),
-              "agree": float((~mismatch[answered]).mean()) if answered.any() else float("nan"),
-              "plain": float(plain[answered].mean()) if answered.any() else float("nan"),
-              "detectors": {}}
+              "agree": float((~sig["formula mismatch"][answered]).mean()) if answered.any() else float("nan"),
+              "plain": float(sig["plain"][answered].mean()) if answered.any() else float("nan"),
+              "no_boxed": int(sum(t.get("boxed") is None for t in first)),
+              "unusable": dict(kinds.most_common())}
+        st["detectors"], base = detection(sig, wrong)
+        if name != "P" and "P" in runs:
+            st["same_first_as_P"] = int(sum(runs["P"][i]["trace"][0].get("text") == t.get("text")
+                                            for i, t in zip(ids, first)))
+            st["final_differs_from_P"] = int(sum(
+                not same_answer(runs["P"][i]["pred"], r["pred"]) for i, r in zip(ids, recs)))
         lines += [f"\n## {name}: checks as error detectors (first attempt)\n",
                   f"First-attempt accuracy {1 - wrong.mean():.3f}. The first attempt produced a "
                   f"usable answer and a formula that ran on {answered.mean():.3f} of problems. "
                   f"Statistics below use those "
                   f"{int(answered.sum())} answers; the limit check could not evaluate at least one "
-                  f"case on {lim_noeval[answered].mean() if answered.any() else float('nan'):.3f} of them. "
+                  f"case on {sig['lim_noeval'][answered].mean() if answered.any() else float('nan'):.3f} of them. "
                   f"The formula reproduces the boxed answer on {st['agree']:.3f} of them; "
                   f"plain-number formulas (uncheckable): {st['plain']:.3f}.\n",
-                  "| detector | fires on | precision | recall |", "|---|---|---|---|"]
-        for label, fired in [("dimension check", dim_fired), ("limit check", lim_fired),
-                             ("either check", dim_fired | lim_fired),
-                             ("formula mismatch", mismatch),
-                             ("any signal", dim_fired | lim_fired | mismatch)]:
-            d = detector_stats(fired[answered], wrong[answered]) if answered.any() else \
-                {"fire_rate": float("nan"), "precision": float("nan"), "recall": float("nan"),
-                 "fired": 0, "wrong": 0}
-            st["detectors"][label] = {k: float(v) for k, v in d.items()}
-            lines.append(f"| {label} | {d['fire_rate']:.3f} ({d['fired']}) | "
-                         f"{fmt(d['precision'])} | {fmt(d['recall'])} |")
+                  "Why the other first attempts could not be checked: "
+                  + (", ".join(f"{k} {v}" for k, v in kinds.most_common()) or "-")
+                  + f". No boxed answer: {st['no_boxed']}.\n"]
+        if "same_first_as_P" in st:
+            lines.append(f"First reply identical to P's on {st['same_first_as_P']} problems; final "
+                         f"answer differs from P's on {st['final_differs_from_P']}.\n")
+        lines += ["| detector | fires on | precision | recall | lift |", "|---|---|---|---|---|"]
+        for label, d in st["detectors"].items():
+            lines.append(f"| {label} | {d['fire_rate']:.3f} ({int(d['fired'])}) | "
+                         f"{fmt(d['precision'])} | {fmt(d['recall'])} | {fmt(d['lift'], 2)} |")
         revised = [r for r in recs if r["calls"] > 1]
         repair = sum((not r["first_correct"]) and r["correct"] for r in revised)
         harm = sum(r["first_correct"] and not r["correct"] for r in revised)
@@ -196,9 +259,6 @@ def analyze(split_dir):
         correct = np.array([r["correct"] for r in recs])
         cov = 1 - flagged.mean()
         sel = correct[~flagged].mean() if (~flagged).any() else float("nan")
-        base = float(wrong[answered].mean()) if answered.any() else float("nan")
-        for d in st["detectors"].values():
-            d["lift"] = d["precision"] / base if base and base == base else float("nan")
         st.update({"revised": len(revised), "repair": int(repair), "harm": int(harm),
                    "answer_changed": int(changed), "later_right": int(later_right),
                    "base_error_rate": base,
