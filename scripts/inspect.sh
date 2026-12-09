@@ -1,7 +1,5 @@
 #!/bin/bash
 # Ad-hoc inspection commands (edited as needed during development).
 echo "[fp] inspect $(date +%H:%M:%S)"
-du -sh ~/.cache/huggingface/hub/* 2>/dev/null | tail -5
-ps -eo pid,etime,pcpu,rss,args --sort=-pcpu | grep -E "python|vllm" | grep -v grep | head -6 | cut -c1-160
-echo "--- log tail (carriage returns expanded)"
-tail -c 3000 /content/logs/current.log | tr '\r' '\n' | grep -v "^\s*$" | tail -8 | cut -c1-220
+grep -h "\[fp " /content/logs/current.log | tail -n 12
+for f in /content/smoke/dev/*.jsonl; do [ -f "$f" ] && python scripts/peek.py "$f" | cut -c1-260; done
