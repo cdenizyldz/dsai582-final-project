@@ -20,16 +20,24 @@ from math import comb
 
 import numpy as np
 
+from physcheck.grader import grade
+
 RNG = np.random.default_rng(2026705036)
 BASELINE_ORDER = ["B0", "B1", "B2", "B3", "B4"]
 
 
 def load(split_dir):
+    """All runs of a split. Answers are graded again with the current grader, so a
+    grader fix made after a run applies to every condition alike."""
     runs = {}
     for path in sorted(glob.glob(os.path.join(split_dir, "*.jsonl"))):
         name = os.path.basename(path)[:-6]
         with open(path, encoding="utf-8") as f:
             recs = [json.loads(line) for line in f]
+        for r in recs:
+            r["correct"] = grade(r["pred"], r["gold"], "NV")
+            if "first_pred" in r:
+                r["first_correct"] = grade(r["first_pred"], r["gold"], "NV")
         runs[name] = {r["id"]: r for r in recs}
     return runs
 
