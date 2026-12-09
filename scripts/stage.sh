@@ -28,6 +28,7 @@ case "$1" in
     python analyze.py --split dev --results "$R" --export-audit
     ;;
   test)
+    python scripts/check_rule.py "$R/dev/B0.jsonl"   # pre-declared: B0 dev accuracy >= 15%
     python run_experiment.py run --split test --methods B0,B1,B2,B3,B4,P,P-D,P-L \
         --results "$R" --model "$MODEL" --backend "$BACKEND"
     python analyze.py --split test --results "$R"
