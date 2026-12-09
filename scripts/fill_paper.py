@@ -89,7 +89,13 @@ def main(results: str) -> None:
     k_path = os.path.join(results, "k.json")
     if os.path.exists(k_path):
         macros["KSamples"] = str(json.load(open(k_path))["k"])
-    extra = os.path.join(results, "paper_extra.json")  # NPool, GPU, audit numbers, ...
+    labels = os.path.join(results, "labels_summary.json")  # written by scripts/labels.py score
+    if os.path.exists(labels):
+        lab = json.load(open(labels))
+        macros.update({k: str(v) for k, v in lab.items()
+                       if k in ("NAudit", "AuditAgree", "NLabelled", "NRelabel", "RelabelAgree",
+                                "RelabelKappa")})
+    extra = os.path.join(results, "paper_extra.json")  # NPool, GPU, ...
     if os.path.exists(extra):
         macros.update({k: str(v) for k, v in json.load(open(extra)).items()})
     with open(os.path.join(ROOT, "paper", "numbers.tex"), "w") as f:
