@@ -196,11 +196,37 @@ def export_errors(split_dir, n_max=120):
     print(f"wrote {min(n_max, len(rows))} rows to {path}")
 
 
+def export_audit(split_dir, n=100):
+    """Random grader decisions (all conditions) for a hand check of the grader."""
+    runs = load(split_dir)
+    rows = []
+    for name, recs in runs.items():
+        for r in recs.values():
+            last = r["trace"][-1] if r["trace"] else ""
+            text = last if isinstance(last, str) else (last.get("text") or "")
+            rows.append({"condition": name, "id": r["id"], "gold": r["gold"],
+                         "prediction": r["pred"], "grader_says_correct": r["correct"],
+                         "end_of_output": text[-400:], "human_says_correct": ""})
+    RNG.shuffle(rows)
+    path = os.path.join(split_dir, "grader_audit.csv")
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows[:n])
+    print(f"wrote {min(n, len(rows))} rows to {path}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="dev")
     ap.add_argument("--results", default="results")
     ap.add_argument("--export-errors", action="store_true")
+    ap.add_argument("--export-audit", action="store_true")
     args = ap.parse_args()
     d = os.path.join(args.results, args.split)
-    export_errors(d) if args.export_errors else analyze(d)
+    if args.export_errors:
+        export_errors(d)
+    elif args.export_audit:
+        export_audit(d)
+    else:
+        analyze(d)

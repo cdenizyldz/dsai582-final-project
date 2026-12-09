@@ -25,6 +25,7 @@ case "$1" in
     python run_experiment.py run --split dev --methods B0,B2,B3,B4,P,P-D,P-L,B1 \
         --results "$R" --model "$MODEL" --backend "$BACKEND"
     python analyze.py --split dev --results "$R"
+    python analyze.py --split dev --results "$R" --export-audit
     ;;
   test)
     python run_experiment.py run --split test --methods B0,B1,B2,B3,B4,P,P-D,P-L \
