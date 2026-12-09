@@ -21,8 +21,9 @@ class Generation:
 
 class LLM:
     def __init__(self, model: str = DEFAULT_MODEL, backend: str = "vllm",
-                 max_model_len: int = 8192, seed: int = 0, hf_batch_size: int = 8):
+                 max_model_len: int = 16384, seed: int = 0, hf_batch_size: int = 8):
         self.model_name, self.backend, self.seed = model, backend, seed
+        self.max_model_len = max_model_len
         self.hf_batch_size = hf_batch_size
         if backend == "vllm":
             from vllm import LLM as VLLM
@@ -49,11 +50,20 @@ class LLM:
         from vllm import SamplingParams
         params = SamplingParams(n=n, temperature=temperature, max_tokens=max_tokens,
                                 top_p=0.95 if temperature > 0 else 1.0)
-        outs = self.engine.chat(conversations, params, use_tqdm=False)
-        result = []
-        for out in outs:
+        # A conversation that no longer fits in the context window gets an empty
+        # reply (the method then treats it as "no answer") instead of crashing the run.
+        tok = self.engine.get_tokenizer()
+        lengths = [len(tok.apply_chat_template(c, add_generation_prompt=True, tokenize=True))
+                   for c in conversations]
+        fits = [i for i, L in enumerate(lengths) if L + max_tokens <= self.max_model_len]
+        outs = self.engine.chat([conversations[i] for i in fits], params, use_tqdm=False)
+        result = [[Generation("", L, 0)] * n for L in lengths]
+        for i, out in zip(fits, outs):
             p = len(out.prompt_token_ids)
-            result.append([Generation(o.text, p, len(o.token_ids)) for o in out.outputs])
+            result[i] = [Generation(o.text, p, len(o.token_ids)) for o in out.outputs]
+        if len(fits) < len(conversations):
+            print(f"[fp] {len(conversations) - len(fits)} conversation(s) too long, skipped",
+                  flush=True)
         return result
 
     def _chat_hf(self, conversations, n, temperature, max_tokens):

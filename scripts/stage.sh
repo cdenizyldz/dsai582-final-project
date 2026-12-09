@@ -3,10 +3,8 @@
 # Every stage can be run again: finished work is skipped.
 set -eu
 cd "$(dirname "$0")/.."
-R=${RESULTS:-/content/results}
-MODEL=${MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}
-BACKEND=${BACKEND:-vllm}
-mkdir -p "$R"
+source scripts/env.sh
+echo "[fp] stage $1, results in $R, model $MODEL ($BACKEND)"
 
 case "$1" in
   setup)

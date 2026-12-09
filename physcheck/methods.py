@@ -23,7 +23,7 @@ from .runner import AGENT_EPILOGUE, extract_agent_expr, run_python
 from .units import CONSTANTS, clean_unit, to_si
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WORKERS = 4  # tool calls for different problems run in parallel threads
+WORKERS = min(8, os.cpu_count() or 2)  # tool calls of different problems run in parallel
 
 
 def parallel(fn, args_list):
