@@ -132,24 +132,34 @@ def analyze(split_dir):
     for name in [n for n in runs if n.startswith("P")]:
         recs = [runs[name][i] for i in ids]
         first = [r["trace"][0] for r in recs]
-        # checks judge answers: detector statistics use first attempts that produced one
-        answered = np.array([t.get("value") is not None and not t.get("errors") for t in first])
+        # detector statistics use first attempts with an answer and a formula that ran
+        answered = np.array([t.get("value") is not None and not t.get("errors")
+                             and t.get("formula_value", t.get("value")) is not None
+                             for t in first])
         wrong = np.array([not r.get("first_correct", False) for r in recs])
         dim_fired = np.array([not (t.get("dim") or {}).get("passed", False) for t in first])
         lim_fired = np.array([not (t.get("lim") or {}).get("passed", False) for t in first])
+        mismatch = np.array([t.get("agree") is False for t in first])
+        plain = np.array([bool(t.get("plain")) for t in first])
         lim_noeval = np.array([bool((t.get("lim") or {}).get("error")) or any(
             "error" in c for c in (t.get("lim") or {}).get("cases", [])) for t in first])
         st = {"first_acc": float(1 - wrong.mean()), "answered": float(answered.mean()),
+              "agree": float((~mismatch[answered]).mean()) if answered.any() else float("nan"),
+              "plain": float(plain[answered].mean()) if answered.any() else float("nan"),
               "detectors": {}}
         lines += [f"\n## {name}: checks as error detectors (first attempt)\n",
                   f"First-attempt accuracy {1 - wrong.mean():.3f}. The first attempt produced a "
-                  f"usable answer on {answered.mean():.3f} of problems (the rest: program errors, "
-                  f"unreadable plan, plain-number result). Statistics below use those "
+                  f"usable answer and a formula that ran on {answered.mean():.3f} of problems. "
+                  f"Statistics below use those "
                   f"{int(answered.sum())} answers; the limit check could not evaluate at least one "
-                  f"case on {lim_noeval[answered].mean() if answered.any() else float('nan'):.3f} of them.\n",
+                  f"case on {lim_noeval[answered].mean() if answered.any() else float('nan'):.3f} of them. "
+                  f"The formula reproduces the boxed answer on {st['agree']:.3f} of them; "
+                  f"plain-number formulas (uncheckable): {st['plain']:.3f}.\n",
                   "| detector | fires on | precision | recall |", "|---|---|---|---|"]
         for label, fired in [("dimension check", dim_fired), ("limit check", lim_fired),
-                             ("either check", dim_fired | lim_fired)]:
+                             ("either check", dim_fired | lim_fired),
+                             ("formula mismatch", mismatch),
+                             ("any signal", dim_fired | lim_fired | mismatch)]:
             d = detector_stats(fired[answered], wrong[answered]) if answered.any() else \
                 {"fire_rate": float("nan"), "precision": float("nan"), "recall": float("nan"),
                  "fired": 0, "wrong": 0}

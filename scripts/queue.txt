@@ -3,3 +3,5 @@
 # (for example with "# again" at the end).
 bash scripts/stage.sh setup
 LAB=lab2 METHODS=P bash scripts/stage.sh lab
+bash scripts/stage.sh dev
+bash scripts/stage.sh test

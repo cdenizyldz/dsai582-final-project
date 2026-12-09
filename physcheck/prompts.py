@@ -47,11 +47,11 @@ POT_COMPARE = (
 # P: the proposed agent
 AGENT = """{problem}
 
-You solve this problem as an agent. After you answer, executable tools check your work:
-a dimension checker and a limiting-case checker. Reply in three parts.
+You solve this problem as an agent. Reply in three parts; executable tools then check
+your work.
 
-1. THINK: in a few sentences, name the principles that apply and derive the result as a
-formula in symbols (no numbers yet).
+1. SOLVE: solve the problem step by step and end this part with the line
+"So the final answer is \\boxed{{NUMBER}}." (only the number in the box, no units).
 
 2. PLAN: one ```json block with plain JSON (no comments). The example below is for a
 different problem (an Atwood machine); list the quantities and limits of YOUR problem:
@@ -59,34 +59,33 @@ different problem (an Atwood machine); list the quantities and limits of YOUR pr
   "knowns": [{{"symbol": "m1", "value": 4.0, "unit": "kg"}}, {{"symbol": "m2", "value": 1.0, "unit": "kg"}}],
   "constants": [{{"symbol": "g", "value": 9.8, "unit": "m/s^2"}}],
   "target": {{"symbol": "a", "unit": {unit}}},
-  "principles": ["Newton's second law"],
   "limits": [{{"symbol": "m2", "to": "0", "expected": "g", "why": "m1 falls freely"}}]
 }}
 "knowns" lists every quantity given in the problem with the unit used in the problem;
-"constants" lists the physical constants you need. A value is a number such as 0.0012 or
+"constants" lists the physical constants you used. A value is a number such as 0.0012 or
 6.0e4, or a short expression in quotes such as "4*pi*1e-7". "limits" gives 1 to 3 cases you
 are sure of, saying what the RESULT must become when a symbol goes to "0", "oo", a number or
 another symbol; an expected value has the same units as the result (or is 0 or oo).
 Symbols must be valid Python names (m1, v0, theta, k_B).
 
-3. SOLVE: one ```python block that defines a function answer(...) whose parameters are
-symbols from your plan and which returns the result as a formula of them, for example:
+3. FORMULA: one ```python block that defines a function answer(...) whose parameters are
+symbols from your plan and which returns your result as a formula of them, for example:
 ```python
 import sympy as sp
 
 def answer(m1, m2, g):
     return (m1 - m2) * g / (m1 + m2)
 ```
-Use SymPy functions (sp.sqrt, sp.sin, sp.exp, sp.log, sp.pi), not math. Never write a value
-from the problem into the program and never convert units: the tools call answer() with
-symbols to check it, then with your plan's values in SI units, and convert the result to
-the target unit."""
+Use SymPy functions (sp.sqrt, sp.sin, sp.exp, sp.log, sp.pi), not math, and no values from
+the problem. The tools check the formula's units (dimension check) and its limiting cases
+(limit check), evaluate it with your plan's values in SI units, convert the result to the
+target unit and compare it with your boxed answer."""
 
 AGENT_REVISE = """The tools found problems with your solution:
 
 {report}
 
-Think about what caused each problem, then fix it. A failed check can also mean that a
-declared unit or an expected limit was wrong. Reply again in three parts: your reasoning,
-a corrected ```json plan and a corrected ```python program that defines answer(...) as a
-formula of plan symbols (no values from the problem, no unit conversions)."""
+Think about what caused each problem and fix your solution. A failed check can also mean
+that a declared unit or an expected limit was wrong. Reply again in three parts: the
+corrected step-by-step solution ending with "So the final answer is \\boxed{{NUMBER}}.",
+the corrected ```json plan and the corrected ```python formula answer(...)."""

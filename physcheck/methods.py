@@ -303,7 +303,11 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
     Both checks always run (for the analysis); only the enabled ones decide `passed`.
     """
     out = {"value": None, "expr": None, "errors": [], "dim": None, "lim": None,
-           "passed": False, "plain": False, "filled": []}
+           "passed": False, "plain": False, "filled": [], "boxed": None,
+           "formula_value": None, "agree": None}
+    # the answer of the step-by-step solution (part 1)
+    out["boxed"] = parse_number(last_boxed(text))
+    out["value"] = out["boxed"]
     try:
         plan = parse_plan(text)
     except Exception as exc:
@@ -338,9 +342,13 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
                       "values": values, "units": units,
                       "target_unit": target_unit, "limits": plan["limits"],
                       "screen_limits": use_dim})
-    out["value"], out["dim"], out["lim"] = res["value"], res["dim"], res["lim"]
+    out["formula_value"], out["dim"], out["lim"] = res["value"], res["dim"], res["lim"]
     out["errors"] += res["errors"]
-    ok = not out["errors"] and out["value"] is not None
+    if out["boxed"] is None:
+        out["value"] = out["formula_value"]  # no boxed answer: the formula's number
+    elif out["formula_value"] is not None:
+        out["agree"] = numbers_match(out["formula_value"], out["boxed"])
+    ok = not out["errors"] and out["value"] is not None and out["agree"] is True
     if use_dim:
         ok = ok and out["dim"]["passed"]
     if use_lim:
@@ -357,6 +365,11 @@ def target_unit_hint(item: dict) -> str:
 
 def _report(att: dict, use_dim: bool, use_lim: bool) -> str:
     lines = [f"- {e}" for e in att["errors"]]
+    if att.get("boxed") is None:
+        lines.append("- no boxed final answer was found in part 1")
+    if att.get("agree") is False:
+        lines.append(f"- your formula gives {att['formula_value']:.6g} but your boxed answer is "
+                     f"{att['boxed']:.6g}: at least one of them is wrong")
     if att.get("plain"):
         lines.append("- your answer is a plain number, so its units and limits cannot be "
                      "checked: answer() must return a formula in its parameters, with no values")
@@ -368,16 +381,17 @@ def _report(att: dict, use_dim: bool, use_lim: bool) -> str:
 
 
 def _rank(att: dict, use_dim: bool, use_lim: bool) -> tuple:
-    """How strongly the enabled tools vouch for an attempt (higher is better):
-    has a value, then passes the dimension check, then the limit check, then no errors."""
+    """How strongly the tools vouch for an attempt's answer (higher is better).
+    A check speaks for the answer only if the formula reproduces the boxed number."""
     if att["value"] is None:
         return (0, 0, 0, 0)
-    dim_ok = not use_dim or bool(att["dim"] and att["dim"]["passed"])
-    lim_ok = not use_lim or bool(att["lim"] and att["lim"]["passed"])
-    return (1, int(dim_ok), int(lim_ok), int(not att["errors"]))
+    agree = att.get("agree") is True
+    dim_ok = agree and (not use_dim or bool(att["dim"] and att["dim"]["passed"]))
+    lim_ok = agree and (not use_lim or bool(att["lim"] and att["lim"]["passed"]))
+    return (1, int(dim_ok), int(lim_ok), int(agree))
 
 
-def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=2048):
+def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=3072):
     """P (both checks), P-D (dimension only), P-L (limits only), P-0 (no checks)."""
     name = {(True, True): "P", (True, False): "P-D", (False, True): "P-L",
             (False, False): "P-0"}[(use_dim, use_lim)]
@@ -428,6 +442,7 @@ METHODS = {
     "P": lambda items, llm, **kw: agent(items, llm, True, True, **kw),
     "P-D": lambda items, llm, **kw: agent(items, llm, True, False, **kw),
     "P-L": lambda items, llm, **kw: agent(items, llm, False, True, **kw),
+    "P-0": lambda items, llm, **kw: agent(items, llm, False, False, **kw),
 }
 
 

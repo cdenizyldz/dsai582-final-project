@@ -16,8 +16,8 @@ PLAN = """```json
             {"symbol": "m1", "to": "0", "expected": "-g", "why": "m2 falls freely"}]}
 ```
 """
-WRONG = PLAN + "```python\nm1, m2, g = symbols('m1 m2 g', positive=True)\nanswer_expr = (m1 - m2)*g/m1\n```"
-RIGHT = PLAN + "```python\nm1, m2, g = symbols('m1 m2 g', positive=True)\nanswer_expr = (m1 - m2)*g/(m1 + m2)\n```"
+WRONG = "a = (m1-m2) g / m1. So the final answer is \\boxed{4.905}.\n" + PLAN + "```python\nm1, m2, g = symbols('m1 m2 g', positive=True)\nanswer_expr = (m1 - m2)*g/m1\n```"
+RIGHT = "a = (m1-m2) g / (m1+m2). So the final answer is \\boxed{3.27}.\n" + PLAN + "```python\nm1, m2, g = symbols('m1 m2 g', positive=True)\nanswer_expr = (m1 - m2)*g/(m1 + m2)\n```"
 
 
 def agent_reply(conv, j):
@@ -60,7 +60,7 @@ def test_agent_symbol_names_and_missing_constant():
             '{"symbol": "E", "value": 500, "unit": "V/m"}, {"symbol": "m", "value": 1e-3, "unit": "g"}],'
             '"target": {"symbol": "a", "unit": "m/s^2"}, "limits": [{"symbol": "E", "to": "0", "expected": "0"}]}\n```\n')
     code = "```python\nq, E, m = symbols('q E m', positive=True)\nanswer_expr = q*E/m\n```"
-    att = evaluate_attempt(plan + code, item, True, True)
+    att = evaluate_attempt("So the final answer is \\boxed{1000}.\n" + plan + code, item, True, True)
     assert att["passed"], att
     assert abs(att["value"] - 2e-6 * 500 / 1e-6) < 1e-6  # m = 1 mg -> a = 1000 m/s^2
     # a symbol used but never declared is reported back ...
@@ -70,7 +70,7 @@ def test_agent_symbol_names_and_missing_constant():
     # ... unless it is a well-known constant with an unambiguous name
     code3 = "```python\nq, E, m, g = symbols('q E m g', positive=True)\nanswer_expr = q*E/m + g\n```"
     att3 = evaluate_attempt(plan + code3, item, True, True)
-    assert att3["filled"] == ["g"] and abs(att3["value"] - (1000 + 9.8)) < 1e-6
+    assert att3["filled"] == ["g"] and abs(att3["formula_value"] - (1000 + 9.8)) < 1e-6
 
 
 def test_agent_function_protocol():
@@ -78,8 +78,11 @@ def test_agent_function_protocol():
     # the function's parameters are plan symbols; g is used without being a parameter
     code = ("```python\nimport sympy as sp\n\ndef answer(m1, m2):\n"
             "    return (m1 - m2) * g / (m1 + m2)\n```")
-    att = evaluate_attempt(PLAN + code, ITEM, True, True)
-    assert att["passed"] and abs(att["value"] - 9.81 * 2 / 6) < 1e-9, att
+    att = evaluate_attempt("\\boxed{3.27}\n" + PLAN + code, ITEM, True, True)
+    assert att["passed"] and att["agree"] and abs(att["formula_value"] - 9.81 * 2 / 6) < 1e-9, att
+    # a formula that does not reproduce the boxed answer is reported, and nothing passes
+    att = evaluate_attempt("\\boxed{5.0}\n" + PLAN + code, ITEM, True, True)
+    assert att["agree"] is False and att["value"] == 5.0 and not att["passed"]
     # a plain number is taken as given in the target unit and cannot be checked
     item = dict(ITEM, unit="km")
     plain = PLAN.replace('"unit": "m/s^2"}', '"unit": "km"}') + "```python\ndef answer():\n    return 3.27\n```"
@@ -105,13 +108,16 @@ def test_selection_keeps_first_answer_unless_tools_vouch_for_a_later_one():
     from physcheck.methods import _rank
     dim_ok = {"passed": True}
     dim_bad = {"passed": False}
-    first = {"value": 1.0, "errors": [], "dim": dim_ok, "lim": dim_bad}
-    same = {"value": 2.0, "errors": [], "dim": dim_ok, "lim": dim_bad}
-    better = {"value": 3.0, "errors": [], "dim": dim_ok, "lim": dim_ok}
+    first = {"value": 1.0, "errors": [], "dim": dim_ok, "lim": dim_bad, "agree": True}
+    same = {"value": 2.0, "errors": [], "dim": dim_ok, "lim": dim_bad, "agree": True}
+    better = {"value": 3.0, "errors": [], "dim": dim_ok, "lim": dim_ok, "agree": True}
     assert not _rank(same, True, True) > _rank(first, True, True)
     assert _rank(better, True, True) > _rank(first, True, True)
     # with only the dimension tool on, a limit pass is not a reason to switch
     assert not _rank(better, True, False) > _rank(first, True, False)
+    # checks on a formula that does not reproduce the answer do not count
+    unrelated = dict(better, agree=False)
+    assert not _rank(unrelated, True, True) > _rank(first, True, True)
 
 
 def test_agent_angle_conversions_are_not_done_twice():

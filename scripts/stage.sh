@@ -22,14 +22,14 @@ case "$1" in
         --results /content/smoke --overwrite --model "$MODEL" --backend "$BACKEND"
     ;;
   dev)
-    python run_experiment.py run --split dev --methods B0,B2,B3,B4,P,P-D,P-L,B1 \
+    python run_experiment.py run --split dev --methods P,B0,B2,B3,B4,P-D,P-L,P-0,B1 \
         --results "$R" --model "$MODEL" --backend "$BACKEND"
     python analyze.py --split dev --results "$R"
     python analyze.py --split dev --results "$R" --export-audit
     ;;
   test)
     python scripts/check_rule.py "$R/dev/B0.jsonl"   # pre-declared: B0 dev accuracy >= 15%
-    python run_experiment.py run --split test --methods B0,B1,B2,B3,B4,P,P-D,P-L \
+    python run_experiment.py run --split test --methods B0,P,B3,B2,B4,B1,P-D,P-L,P-0 \
         --results "$R" --model "$MODEL" --backend "$BACKEND"
     python analyze.py --split test --results "$R"
     python analyze.py --split test --results "$R" --export-errors
