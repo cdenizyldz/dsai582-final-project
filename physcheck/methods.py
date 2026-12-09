@@ -9,18 +9,27 @@ is still sequential and easy to follow.
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 
-import sympy as sp
-
 from . import prompts as P
-from .dimensions import check_dimensions
 from .grader import last_boxed, numbers_match, parse_number
-from .limits import check_limits
-from .runner import AGENT_EPILOGUE, call_with_timeout, extract_agent_expr, run_python
-from .units import CONSTANTS, from_si, to_si
+from .runner import AGENT_EPILOGUE, extract_agent_expr, run_python
+from .units import CONSTANTS, clean_unit, to_si
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORKERS = 4  # tool calls for different problems run in parallel threads
+
+
+def parallel(fn, args_list):
+    """[fn(*args) for args in args_list], run in a few threads (the work is in subprocesses)."""
+    with ThreadPoolExecutor(WORKERS) as pool:
+        return list(pool.map(lambda a: fn(*a), args_list))
 
 
 # ---------------------------------------------------------------- helpers
@@ -73,7 +82,7 @@ def chain_of_thought(items, llm, max_tokens=1536):
 
 def self_consistency(items, llm, k=5, temperature=0.7, max_tokens=1536):
     """B1: k samples, majority vote; numbers within 1 % count as the same answer."""
-    recs = [new_record(it, f"B1_k{k}") for it in items]
+    recs = [new_record(it, "B1") for it in items]
     outs = llm.chat([msgs(P.COT.format(problem=P.problem_block(it))) for it in items],
                     n=k, temperature=temperature, max_tokens=max_tokens)
     for rec, gens in zip(recs, outs):
@@ -147,9 +156,9 @@ def program_of_thoughts(items, llm, max_tokens=1536):
     recs = [new_record(it, "B3") for it in items]
     outs = llm.chat([msgs(P.POT.format(problem=P.problem_block(it))) for it in items],
                     max_tokens=max_tokens)
-    for rec, gens in zip(recs, outs):
+    runs = parallel(_run_pot, [(gens[0].text,) for gens in outs])
+    for rec, gens, (code, value, res) in zip(recs, outs, runs):
         account(rec, gens)
-        code, value, res = _run_pot(gens[0].text)
         rec["pred"] = fmt(value)
         rec["trace"].append({"text": gens[0].text, "run": res})
     return recs
@@ -163,9 +172,9 @@ def pot_verify(items, llm, max_tokens=1536):
     outs = llm.chat([msgs(P.POT_REDERIVE.format(problem=P.problem_block(it))) for it in items],
                     temperature=0.7, max_tokens=max_tokens)
     disagree = []
-    for idx, (rec, gens) in enumerate(zip(recs, outs)):
+    runs = parallel(_run_pot, [(gens[0].text,) for gens in outs])
+    for idx, (rec, gens, (code_b, value_b, res_b)) in enumerate(zip(recs, outs, runs)):
         account(rec, gens)
-        code_b, value_b, res_b = _run_pot(gens[0].text)
         rec["trace"].append({"text": gens[0].text, "run": res_b})
         value_a = parse_number(rec["pred"])
         if value_a is None:
@@ -177,9 +186,9 @@ def pot_verify(items, llm, max_tokens=1536):
                                          out_a=va, code_b=cb, out_b=vb))
                for i, ca, va, cb, vb in disagree]
     outs = llm.chat(prompts, max_tokens=max_tokens)
-    for (i, *_), gens in zip(disagree, outs):
+    runs = parallel(_run_pot, [(gens[0].text,) for gens in outs])
+    for (i, *_), gens, (_, value_c, res_c) in zip(disagree, outs, runs):
         account(recs[i], gens)
-        _, value_c, res_c = _run_pot(gens[0].text)
         recs[i]["trace"].append({"text": gens[0].text, "run": res_c})
         if value_c is not None:
             recs[i]["pred"] = fmt(value_c)
@@ -201,11 +210,26 @@ def parse_plan(text: str) -> dict:
     return plan
 
 
+def run_checks(payload: dict, timeout: float = 45.0) -> dict:
+    """Call physcheck.check_cli in a separate process (see that file)."""
+    try:
+        proc = subprocess.run([sys.executable, "-m", "physcheck.check_cli"],
+                              input=json.dumps(payload), capture_output=True, text=True,
+                              timeout=timeout, cwd=REPO_ROOT)
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+    except Exception as exc:
+        failed = {"passed": False, "messages": [f"check could not run: {exc}"], "error": True}
+        return {"value": None, "errors": [f"tools failed: {exc}"],
+                "dim": dict(failed, tool="dimension_check"),
+                "lim": dict(failed, tool="limit_check")}
+
+
 def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dict:
-    """Run the agent's code and the enabled checks on one reply.
+    """Run the agent's code and the checks on one reply.
 
     Returns {"value", "expr", "errors": [...], "dim": report, "lim": report, "passed"}.
     `errors` are execution problems (no plan, code crashed, leftover symbols).
+    Both checks always run (for the analysis); only the enabled ones decide `passed`.
     """
     out = {"value": None, "expr": None, "errors": [], "dim": None, "lim": None, "passed": False}
     try:
@@ -224,7 +248,7 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
         return out
     out["expr"] = expr_text
 
-    # symbol table: constants default, then the plan's constants and knowns override
+    # symbol table: default constants first, then the plan's constants and knowns
     values, units = {}, {}
     for name, (val, unit) in CONSTANTS.items():
         values[name], units[name] = val, unit
@@ -233,35 +257,14 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
             values[str(q["symbol"])] = to_si(float(q["value"]), q.get("unit"))
             units[str(q["symbol"])] = str(q.get("unit") or "1")
         except Exception as exc:
-            out["errors"].append(f"cannot read known {q}: {exc}")
-    target_unit = item.get("unit") or plan.get("target", {}).get("unit") or "1"
+            out["errors"].append(f"cannot read the quantity {q}: {exc}")
+    target = plan.get("target") if isinstance(plan.get("target"), dict) else {}
+    target_unit = clean_unit(item.get("unit")) or target.get("unit") or "1"
 
-    try:
-        expr = sp.sympify(expr_text, locals={n: sp.Symbol(n) for n in units})
-    except Exception as exc:
-        out["errors"].append(f"could not parse the result: {exc}")
-        return out
-    leftover = [str(s) for s in expr.free_symbols if str(s) not in values]
-    if leftover:
-        out["errors"].append(f"result contains symbols without a value in the plan: {leftover}")
-    else:
-        try:
-            si = complex(expr.subs({sp.Symbol(n): v for n, v in values.items()}).evalf())
-            if abs(si.imag) > 1e-9 * max(1.0, abs(si.real)):
-                out["errors"].append(f"result is complex: {si}")
-            else:
-                out["value"] = from_si(si.real, target_unit)
-        except Exception as exc:
-            out["errors"].append(f"could not evaluate the result: {exc}")
-
-    # Both physics checks always run (for the analysis); only enabled ones decide.
-    used = {n: u for n, u in units.items() if sp.Symbol(n) in expr.free_symbols}
-    out["dim"] = call_with_timeout(check_dimensions, (expr_text, used, target_unit), 20,
-                                   default={"tool": "dimension_check", "passed": False,
-                                            "messages": ["check timed out"], "error": True})
-    out["lim"] = call_with_timeout(check_limits, (expr_text, plan["limits"], list(units)), 30,
-                                   default={"tool": "limit_check", "passed": False,
-                                            "messages": ["check timed out"], "error": True})
+    res = run_checks({"expr": expr_text, "values": values, "units": units,
+                      "target_unit": target_unit, "limits": plan["limits"]})
+    out["value"], out["dim"], out["lim"] = res["value"], res["dim"], res["lim"]
+    out["errors"] += res["errors"]
     ok = not out["errors"] and out["value"] is not None
     if use_dim:
         ok = ok and out["dim"]["passed"]
@@ -269,6 +272,12 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
         ok = ok and out["lim"]["passed"]
     out["passed"] = ok
     return out
+
+
+def target_unit_hint(item: dict) -> str:
+    """What the plan prompt shows for the target unit."""
+    unit = clean_unit(item.get("unit"))
+    return f'"{unit}"' if unit else "the unit of the answer, as a string"
 
 
 def _report(att: dict, use_dim: bool, use_lim: bool) -> str:
@@ -285,16 +294,17 @@ def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=20
     name = {(True, True): "P", (True, False): "P-D", (False, True): "P-L",
             (False, False): "P-0"}[(use_dim, use_lim)]
     recs = [new_record(it, name) for it in items]
-    convs = [msgs(P.AGENT.format(problem=P.problem_block(it), unit=it.get("unit") or "1"))
+    convs = [msgs(P.AGENT.format(problem=P.problem_block(it), unit=target_unit_hint(it)))
              for it in items]
     active = list(range(len(items)))
     for attempt in range(max_revisions + 1):
         outs = llm.chat([convs[i] for i in active], max_tokens=max_tokens)
+        attempts = parallel(evaluate_attempt, [(gens[0].text, items[i], use_dim, use_lim)
+                                               for i, gens in zip(active, outs)])
         still = []
-        for i, gens in zip(active, outs):
+        for i, gens, att in zip(active, outs, attempts):
             rec, text = recs[i], gens[0].text
             account(rec, gens)
-            att = evaluate_attempt(text, items[i], use_dim, use_lim)
             rec["trace"].append({"attempt": attempt, "text": text, **att})
             if att["value"] is not None:
                 rec["pred"] = fmt(att["value"])  # keep the latest usable answer

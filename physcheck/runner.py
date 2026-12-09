@@ -7,7 +7,6 @@ The same runner is used by the program-of-thoughts baselines and the agent.
 from __future__ import annotations
 
 import json
-import multiprocessing as mp
 import subprocess
 import sys
 import tempfile
@@ -56,26 +55,3 @@ def extract_agent_expr(stdout: str) -> str | None:
         if line.startswith("__ANSWER_EXPR__"):
             return json.loads(line[len("__ANSWER_EXPR__"):])
     return None
-
-
-def _target(q, fn, args):
-    try:
-        q.put(("ok", fn(*args)))
-    except Exception as exc:  # pragma: no cover
-        q.put(("err", str(exc)))
-
-
-def call_with_timeout(fn, args: tuple, timeout: float = 20.0, default=None):
-    """Run fn(*args) in a child process (SymPy limits can hang)."""
-    ctx = mp.get_context("fork")
-    q = ctx.Queue()
-    p = ctx.Process(target=_target, args=(q, fn, args))
-    p.start()
-    try:
-        status, value = q.get(timeout=timeout)
-    except Exception:  # timed out (or child crashed)
-        status, value = "err", None
-    if p.is_alive():
-        p.kill()
-    p.join()
-    return value if status == "ok" else default

@@ -39,18 +39,21 @@ UGPhysics (Xu et al., ICML 2025): English, single numerical answer, from Classic
 
 ```bash
 pip install -r requirements.txt vllm
-python -m pytest -q                                   # unit + end-to-end tests (no GPU needed)
-python run_experiment.py prepare                      # download UGPhysics, make data/dev.jsonl, data/test.jsonl
-python run_experiment.py run --split dev --methods B0,B3,P
-python analyze.py --split dev                         # results/dev/summary.md + plot
+python -m pytest -q                 # unit + end-to-end tests with a fake model (no GPU needed)
+bash scripts/stage.sh setup         # packages, tests, download UGPhysics, make the split
+bash scripts/stage.sh smoke         # 8 problems, three conditions
+bash scripts/stage.sh dev           # 64 problems, all conditions, fixes k for B1
+bash scripts/stage.sh test          # 256 problems, all conditions, analysis
 ```
 
-On Colab, open `notebooks/final_colab.ipynb` and run the cells in order.
+Runs are resumable: results are appended in chunks and finished problems are skipped.
+On Colab, open `notebooks/final_colab.ipynb`; its launcher cell runs `scripts/next.sh` in the background and follows the log.
 
 ## Layout
 
 ```
 physcheck/   units.py  dimensions.py  limits.py  runner.py   tools
              grader.py data.py llm.py prompts.py methods.py   experiment
-run_experiment.py  analyze.py  notebooks/  tests/  results/  paper/
+             check_cli.py                                      checks in a separate process
+run_experiment.py  analyze.py  scripts/  notebooks/  tests/
 ```

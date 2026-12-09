@@ -1,0 +1,38 @@
+#!/bin/bash
+# One stage of the experiment. Usage: bash scripts/stage.sh <setup|smoke|dev|test>
+# Every stage can be run again: finished work is skipped.
+set -eu
+cd "$(dirname "$0")/.."
+R=${RESULTS:-/content/results}
+MODEL=${MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}
+BACKEND=${BACKEND:-vllm}
+mkdir -p "$R"
+
+case "$1" in
+  setup)
+    nvidia-smi --query-gpu=name,memory.total --format=csv
+    python -c "import vllm" 2>/dev/null || pip install -q vllm
+    pip install -q pint sympy huggingface_hub
+    pip freeze | grep -i -E "^(vllm|torch|transformers|sympy|pint)==" | tee "$R/versions.txt"
+    python -m pytest -q
+    [ -f data/test.jsonl ] || python run_experiment.py prepare
+    cp data/dev.jsonl data/test.jsonl "$R/"
+    ;;
+  smoke)
+    python run_experiment.py run --split dev --n 8 --methods B0,B3,P \
+        --results /content/smoke --overwrite --model "$MODEL" --backend "$BACKEND"
+    ;;
+  dev)
+    python run_experiment.py run --split dev --methods B0,B2,B3,B4,P,P-D,P-L,B1 \
+        --results "$R" --model "$MODEL" --backend "$BACKEND"
+    python analyze.py --split dev --results "$R"
+    ;;
+  test)
+    python run_experiment.py run --split test --methods B0,B1,B2,B3,B4,P,P-D,P-L \
+        --results "$R" --model "$MODEL" --backend "$BACKEND"
+    python analyze.py --split test --results "$R"
+    python analyze.py --split test --results "$R" --export-errors
+    ;;
+  *) echo "unknown stage $1"; exit 1 ;;
+esac
+echo "[fp] STAGE $1 DONE"

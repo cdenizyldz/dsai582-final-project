@@ -100,7 +100,7 @@ def analyze(split_dir):
     # ---- RQ1: paired tests P vs baselines
     if "P" in runs:
         p_vec = np.array([runs["P"][i]["correct"] for i in ids])
-        names = [n for n in runs if n.split("_")[0] in BASELINE_ORDER]
+        names = [n for n in runs if n in BASELINE_ORDER]
         rows, pvals = [], []
         for n in names:
             b_vec = np.array([runs[n][i]["correct"] for i in ids])

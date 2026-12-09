@@ -26,11 +26,8 @@ class LLM:
         self.hf_batch_size = hf_batch_size
         if backend == "vllm":
             from vllm import LLM as VLLM
-            kwargs = dict(model=model, max_model_len=max_model_len, seed=seed,
-                          gpu_memory_utilization=0.90, dtype="half")
-            if "awq" in model.lower():
-                kwargs["quantization"] = "awq"
-            self.engine = VLLM(**kwargs)
+            self.engine = VLLM(model=model, max_model_len=max_model_len, seed=seed,
+                               gpu_memory_utilization=0.90)
         elif backend == "hf":
             import torch
             from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -51,7 +48,7 @@ class LLM:
     def _chat_vllm(self, conversations, n, temperature, max_tokens):
         from vllm import SamplingParams
         params = SamplingParams(n=n, temperature=temperature, max_tokens=max_tokens,
-                                top_p=0.95 if temperature > 0 else 1.0, seed=self.seed)
+                                top_p=0.95 if temperature > 0 else 1.0)
         outs = self.engine.chat(conversations, params, use_tqdm=False)
         result = []
         for out in outs:

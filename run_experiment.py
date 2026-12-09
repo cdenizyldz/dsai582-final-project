@@ -1,9 +1,12 @@
 """Command-line entry point.
 
-  python run_experiment.py prepare --ugphysics data/ugphysics
-      -> data/dev.jsonl and data/test.jsonl (fixed seed)
+  python run_experiment.py prepare
+      download UGPhysics, write data/dev.jsonl and data/test.jsonl (fixed seed)
   python run_experiment.py run --split dev --methods B0,B3,P
-      -> results/dev/<method>.jsonl, one graded record per problem
+      write results/dev/<method>.jsonl, one graded record per problem
+
+Runs are resumable: problems are processed in chunks, every finished chunk is
+appended to the result file, and problems already in the file are skipped.
 """
 from __future__ import annotations
 
@@ -12,22 +15,74 @@ import json
 import os
 import platform
 import time
+from collections import Counter
 
 from physcheck import data
 from physcheck.grader import grade
 from physcheck.methods import run_method
+from physcheck.units import clean_unit, parse_dimension
+
+
+def log(msg: str) -> None:
+    print(f"[fp {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def unit_ok(unit: str) -> bool:
+    try:
+        parse_dimension(unit)
+        return True
+    except Exception:
+        return False
 
 
 def cmd_prepare(args):
     if not os.path.isdir(args.ugphysics):
-        print("downloading UGPhysics from Hugging Face ...")
+        log("downloading UGPhysics from Hugging Face ...")
         data.download(args.ugphysics)
     types = tuple(args.answer_types.split(","))
     pool = data.load_pool(args.ugphysics, answer_types=types)
-    print(f"eligible English single-answer problems ({','.join(types)}): {len(pool)}")
-    dev, test = data.split(pool, args.n_dev, args.n_test)
+    log(f"English single-answer problems of type {','.join(types)}: {len(pool)}")
+    log(f"by subject: {dict(Counter(p['subject'] for p in pool))}")
+    readable = [p for p in pool if unit_ok(p["unit"])]
+    log(f"with a machine-readable unit (or none): {len(readable)}")
+    log(f"most common units: {Counter(clean_unit(p['unit']) for p in pool).most_common(15)}")
+    bad = Counter(p["unit"] for p in pool if not unit_ok(p["unit"])).most_common(10)
+    log(f"unreadable units (dropped): {bad}")
+    dev, test = data.split(readable, args.n_dev, args.n_test)
     data.save_split(dev, test, args.data_dir)
-    print(f"saved {len(dev)} dev and {len(test)} test problems to {args.data_dir}/")
+    log(f"saved {len(dev)} dev and {len(test)} test problems to {args.data_dir}/")
+    for p in dev[:3]:
+        log("sample: " + json.dumps({k: str(p[k])[:300] for k in
+                                     ("id", "problem", "answer", "unit", "answer_type")},
+                                    ensure_ascii=False))
+
+
+def read_records(path: str) -> list[dict]:
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def mean_tokens(path: str) -> float:
+    recs = read_records(path)
+    return sum(r["prompt_tokens"] + r["completion_tokens"] for r in recs) / len(recs)
+
+
+def choose_k(results_dir: str) -> int:
+    """Samples for self-consistency so that B1 costs about as many tokens as P.
+
+    Fixed once on the development set and stored in results/k.json.
+    """
+    path = os.path.join(results_dir, "k.json")
+    if os.path.exists(path):
+        return json.load(open(path))["k"]
+    p_tok = mean_tokens(os.path.join(results_dir, "dev", "P.jsonl"))
+    b0_tok = mean_tokens(os.path.join(results_dir, "dev", "B0.jsonl"))
+    k = max(2, round(p_tok / b0_tok))
+    json.dump({"k": k, "P_tokens_dev": p_tok, "B0_tokens_dev": b0_tok}, open(path, "w"))
+    log(f"self-consistency k = {k}  (P {p_tok:.0f} tokens, B0 {b0_tok:.0f} tokens per problem)")
+    return k
 
 
 def cmd_run(args):
@@ -39,33 +94,43 @@ def cmd_run(args):
     out_dir = os.path.join(args.results, args.split)
     os.makedirs(out_dir, exist_ok=True)
     llm = LLM(args.model, backend=args.backend)
+    log(f"model {args.model} loaded; split {args.split}, {len(items)} problems")
     for name in args.methods.split(","):
-        kwargs = {"k": args.k} if name == "B1" else {}
-        tag = f"B1_k{args.k}" if name == "B1" else name
+        kwargs, tag = {}, name
+        if name == "B1":
+            k = choose_k(args.results) if args.k == "auto" else int(args.k)
+            kwargs, tag = {"k": k}, "B1"
         path = os.path.join(out_dir, f"{tag}.jsonl")
-        if os.path.exists(path) and not args.overwrite:
-            print(f"skip {tag}: {path} exists (use --overwrite)")
-            continue
-        t0 = time.time()
-        recs = run_method(name, items, llm, **kwargs)
-        for r in recs:
-            it = gold[r["id"]]
-            r["gold"] = it["answer"]
-            r["correct"] = grade(r["pred"], it["answer"], it["answer_type"])
-            if "first_pred" in r:
-                r["first_correct"] = grade(r["first_pred"], it["answer"], it["answer_type"])
-        with open(path, "w", encoding="utf-8") as f:
-            for r in recs:
-                f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
-        acc = sum(r["correct"] for r in recs) / len(recs)
-        tok = sum(r["prompt_tokens"] + r["completion_tokens"] for r in recs) / len(recs)
-        print(f"{tag:6s} acc={acc:.3f}  tokens/problem={tok:.0f}  "
-              f"time={time.time() - t0:.0f}s  -> {path}")
+        if args.overwrite and os.path.exists(path):
+            os.remove(path)
+        done = {r["id"] for r in read_records(path)}
+        todo = [it for it in items if it["id"] not in done]
+        log(f"{tag}: {len(done)} done, {len(todo)} to do")
+        for start in range(0, len(todo), args.chunk):
+            chunk = todo[start:start + args.chunk]
+            recs = run_method(name, chunk, llm, **kwargs)
+            with open(path, "a", encoding="utf-8") as f:
+                for r in recs:
+                    it = gold[r["id"]]
+                    r["gold"] = it["answer"]
+                    r["correct"] = grade(r["pred"], it["answer"], it["answer_type"])
+                    if "first_pred" in r:
+                        r["first_correct"] = grade(r["first_pred"], it["answer"],
+                                                   it["answer_type"])
+                    f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+            log(f"{tag}: chunk of {len(chunk)} saved "
+                f"({sum(r['correct'] for r in recs)} correct, "
+                f"{recs[0]['wall_seconds'] * len(recs):.0f}s)")
+        recs = read_records(path)
+        acc = sum(r["correct"] for r in recs) / max(1, len(recs))
+        tok = sum(r["prompt_tokens"] + r["completion_tokens"] for r in recs) / max(1, len(recs))
+        log(f"RESULT {args.split} {tag}: n={len(recs)} acc={acc:.3f} tokens/problem={tok:.0f}")
     meta = {"model": args.model, "backend": args.backend, "split": args.split,
-            "n": len(items), "python": platform.python_version(),
+            "n": len(items), "methods": args.methods, "python": platform.python_version(),
             "time": time.strftime("%Y-%m-%d %H:%M:%S")}
-    with open(os.path.join(out_dir, "run_info.json"), "a") as f:
+    with open(os.path.join(out_dir, "run_info.txt"), "a") as f:
         f.write(json.dumps(meta) + "\n")
+    log("run finished")
 
 
 def main():
@@ -81,7 +146,8 @@ def main():
     r.add_argument("--split", default="dev")
     r.add_argument("--methods", default="B0,B3,P")
     r.add_argument("--n", type=int, default=0, help="use only the first n problems")
-    r.add_argument("--k", type=int, default=5, help="samples for B1")
+    r.add_argument("--k", default="auto", help="samples for B1, or 'auto' (match P's tokens)")
+    r.add_argument("--chunk", type=int, default=64, help="problems per saved chunk")
     r.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct-AWQ")
     r.add_argument("--backend", default="vllm", choices=["vllm", "hf"])
     r.add_argument("--data-dir", default="data")

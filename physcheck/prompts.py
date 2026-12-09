@@ -8,7 +8,8 @@ def problem_block(item: dict) -> str:
     if unit:
         ask = f"Give the final answer as a number expressed in {unit}."
     else:
-        ask = "Give the final answer as a pure number."
+        ask = ("Give the final answer as a number in the unit the problem asks for "
+               "(SI units if none is stated).")
     return f"Problem:\n{item['problem']}\n\n{ask}"
 
 
@@ -53,7 +54,7 @@ STEP 1 - PLAN. Write one JSON object in a ```json block with these keys:
   "knowns":    list of {{"symbol": str, "value": number, "unit": str}} for every given quantity,
                converted to plain unit strings such as "kg", "m/s^2", "J", "K", "C", "1" (dimensionless);
   "constants": list of {{"symbol": str, "value": number, "unit": str}} for any physical constants you use (e.g. g);
-  "target":    {{"symbol": str, "unit": "{unit}"}};
+  "target":    {{"symbol": str, "unit": {unit}}};
   "principles": list of the physical laws you will apply;
   "limits":    up to 3 limiting cases {{"symbol": str, "to": "0" or "oo" or a number,
                "expected": expression the RESULT must reduce to, "why": str}}.
