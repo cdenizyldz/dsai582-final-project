@@ -70,16 +70,26 @@ def main(results: str) -> None:
         macros[f"Harm{n}"] = str(st["harm"])
         macros[f"Coverage{n}"] = pct(st["coverage"])
         macros[f"SelAcc{n}"] = pct(st["selective_acc"]) if st["selective_acc"] == st["selective_acc"] else "n/a"
+        if "selective_n" in st:
+            macros[f"SelN{n}"] = str(st["selective_n"])
+            macros[f"SelLo{n}"] = pct(st["selective_lo"]) if st["selective_lo"] == st["selective_lo"] else "n/a"
+            macros[f"SelHi{n}"] = pct(st["selective_hi"]) if st["selective_hi"] == st["selective_hi"] else "n/a"
         macros[f"Changed{n}"] = str(st.get("answer_changed", "n/a"))
         macros[f"LaterRight{n}"] = str(st.get("later_right", "n/a"))
         macros[f"BaseErr{n}"] = pct(st["base_error_rate"]) if "base_error_rate" in st else "n/a"
         macros[f"Agree{n}"] = pct(st["agree"]) if st.get("agree") == st.get("agree") else "n/a"
         macros[f"Plain{n}"] = pct(st["plain"]) if st.get("plain") == st.get("plain") else "n/a"
         macros[f"NUsable{n}"] = str(round(st["answered"] * test["n"]))
+        if "revision_replies" in st:
+            macros[f"RevReplies{n}"] = str(st["revision_replies"])
+            macros[f"RevIdentical{n}"] = str(st["identical_revisions"])
+            macros[f"RevIdenticalPct{n}"] = pct(st["identical_revisions"] / max(1, st["revision_replies"]))
         if "unusable" in st:  # why first attempts could not be checked
             for kind, key in UNUSABLE.items():
                 macros[f"Un{key}{n}"] = str(st["unusable"].get(kind, 0))
             macros[f"NoBoxed{n}"] = str(st.get("no_boxed", 0))
+        if "same_first_pred_as_B0" in st:
+            macros[f"SameAsBZero{n}"] = str(st["same_first_pred_as_B0"])
         if "same_first_as_P" in st:
             macros[f"SameFirst{n}"] = str(st["same_first_as_P"])
             macros[f"Differs{n}"] = str(st["final_differs_from_P"])
@@ -93,6 +103,11 @@ def main(results: str) -> None:
             macros[f"Rec{key}{n}"] = pct(d["recall"]) if d["recall"] == d["recall"] else "n/a"
             lift = d.get("lift", float("nan"))
             macros[f"Lift{key}{n}"] = f"{lift:.2f}" if lift == lift else "n/a"
+            for k2, mk in (("lift_lo", "LiftLo"), ("lift_hi", "LiftHi")):
+                v = d.get(k2, float("nan"))
+                macros[f"{mk}{key}{n}"] = f"{v:.2f}" if v == v else "n/a"
+            v = d.get("fire_on_right", float("nan"))
+            macros[f"FireRight{key}{n}"] = pct(v) if v == v else "n/a"
     for name, accs in test.get("tolerance", {}).items():
         n = NAMES.get(name)
         if n:
@@ -106,9 +121,33 @@ def main(results: str) -> None:
             if n:
                 macros[f"DevAcc{n}"] = pct(s["acc"])
                 macros[f"DevTok{n}"] = f"{s['tokens']:,.0f}"
+        for name, st in dev.get("agents", {}).items():
+            n = NAMES.get(name)
+            if n and "same_first_as_P" in st:
+                macros[f"SameFirstDev{n}"] = str(st["same_first_as_P"])
+                macros[f"DiffersDev{n}"] = str(st["final_differs_from_P"])
+            if name == "P":  # detection on the development set, for comparison with test
+                macros["NUsableDevP"] = str(round(st["answered"] * dev["n"]))
+                macros["BaseErrDevP"] = pct(st["base_error_rate"])
+                for label, key in [("dimension check", "Dim"), ("limit check", "Lim"),
+                                   ("formula mismatch", "Mis")]:
+                    d = st["detectors"][label]
+                    macros[f"Lift{key}DevP"] = f"{d['lift']:.2f}"
+                    lo, hi = d.get("lift_lo", float("nan")), d.get("lift_hi", float("nan"))
+                    macros[f"LiftLo{key}DevP"] = f"{lo:.2f}" if lo == lo else "n/a"
+                    macros[f"LiftHi{key}DevP"] = f"{hi:.2f}" if hi == hi else "n/a"
+                macros["RevisedDevP"] = str(st["revised"])
+                macros["RepairDevP"] = str(st["repair"])
+                macros["HarmDevP"] = str(st["harm"])
+    s = test["summary"]
+    if "P" in s and "B0" in s:
+        macros["TokRatioP"] = f"{s['P']['tokens'] / s['B0']['tokens']:.1f}"
     k_path = os.path.join(results, "k.json")
     if os.path.exists(k_path):
         macros["KSamples"] = str(json.load(open(k_path))["k"])
+    extra = os.path.join(results, "paper_extra.json")  # NPool, GPU, defaults for pending numbers
+    if os.path.exists(extra):
+        macros.update({k: str(v) for k, v in json.load(open(extra)).items()})
     labels = os.path.join(results, "labels_summary.json")  # written by scripts/labels.py score
     if os.path.exists(labels):
         lab = json.load(open(labels))
@@ -139,9 +178,6 @@ def main(results: str) -> None:
         d = json.load(open(det))
         macros.update({"DetN": str(d["n"]), "DetSameText": str(d["same_text"]),
                        "DetSamePred": str(d["same_pred"]), "DetSameGrade": str(d["same_grade"])})
-    extra = os.path.join(results, "paper_extra.json")  # NPool, GPU, ...
-    if os.path.exists(extra):
-        macros.update({k: str(v) for k, v in json.load(open(extra)).items()})
     with open(os.path.join(ROOT, "paper", "numbers.tex"), "w") as f:
         f.write("% generated by scripts/fill_paper.py from the results directory\n")
         for k, v in sorted(macros.items()):

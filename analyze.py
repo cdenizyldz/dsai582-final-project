@@ -51,6 +51,16 @@ def boot_ci(x, n_boot=5000):
     return np.percentile(m, 2.5), np.percentile(m, 97.5)
 
 
+def wilson(k, n, z=1.96):
+    """Wilson 95% interval for k successes in n trials (no random draws)."""
+    if not n:
+        return float("nan"), float("nan")
+    p = k / n
+    c = (p + z * z / (2 * n)) / (1 + z * z / n)
+    h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return float(c - h), float(c + h)
+
+
 def mcnemar_exact(a, b):
     """Two-sided exact McNemar test on paired 0/1 vectors."""
     a, b = np.asarray(a, bool), np.asarray(b, bool)
@@ -103,9 +113,26 @@ def first_attempt_signals(first):
                 "error" in c for c in (t.get("lim") or {}).get("cases", [])) for t in first])}
 
 
+def lift_ci(fired, wrong, n_boot=5000, seed=2026705037):
+    """Bootstrap 95% interval for lift (problems resampled). Own generator, so the
+    module RNG (and with it the exported sheets) is unchanged."""
+    fired, wrong = np.asarray(fired, bool), np.asarray(wrong, bool)
+    if not len(fired):
+        return float("nan"), float("nan")
+    idx = np.random.default_rng(seed).integers(0, len(fired), (n_boot, len(fired)))
+    f, w = fired[idx], wrong[idx]
+    nf, base = f.sum(1), w.mean(1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        lift = np.where(nf > 0, (f & w).sum(1) / np.maximum(nf, 1), np.nan) / base
+    lift = lift[np.isfinite(lift)]
+    return (float(np.percentile(lift, 2.5)), float(np.percentile(lift, 97.5))) if len(lift) else \
+        (float("nan"), float("nan"))
+
+
 def detection(sig, wrong):
     """Each signal as a detector of wrong first answers, on the usable first attempts.
-    Lift = precision / base error rate (1 = no better than flagging at random)."""
+    Lift = precision / base error rate (1 = no better than flagging at random), with a
+    bootstrap 95% interval; fire rates on wrong and on right answers are also given."""
     u = sig["usable"]
     base = float(wrong[u].mean()) if u.any() else float("nan")
     out = {}
@@ -115,6 +142,9 @@ def detection(sig, wrong):
              "fired": 0, "wrong": 0}
         d = {k: float(v) for k, v in d.items()}
         d["lift"] = d["precision"] / base if base and base == base else float("nan")
+        d["lift_lo"], d["lift_hi"] = lift_ci(sig[label][u], wrong[u])
+        right = u & ~wrong
+        d["fire_on_right"] = float(sig[label][right].mean()) if right.any() else float("nan")
         out[label] = d
     return out, base
 
@@ -225,6 +255,9 @@ def analyze(split_dir):
               "no_boxed": int(sum(t.get("boxed") is None for t in first)),
               "unusable": dict(kinds.most_common())}
         st["detectors"], base = detection(sig, wrong)
+        if "B0" in runs:  # how often the agent's first number equals chain of thought's answer
+            st["same_first_pred_as_B0"] = int(sum(same_answer(r.get("first_pred"), runs["B0"][i]["pred"])
+                                                  for i, r in zip(ids, recs)))
         if name != "P" and "P" in runs:
             st["same_first_as_P"] = int(sum(runs["P"][i]["trace"][0].get("text") == t.get("text")
                                             for i, t in zip(ids, first)))
@@ -249,6 +282,10 @@ def analyze(split_dir):
             lines.append(f"| {label} | {d['fire_rate']:.3f} ({int(d['fired'])}) | "
                          f"{fmt(d['precision'])} | {fmt(d['recall'])} | {fmt(d['lift'], 2)} |")
         revised = [r for r in recs if r["calls"] > 1]
+        # revision replies that repeat the previous reply character for character
+        rev_pairs = [(r["trace"][k - 1].get("text"), r["trace"][k].get("text"))
+                     for r in recs for k in range(1, len(r["trace"]))]
+        identical = sum(a == b for a, b in rev_pairs)
         repair = sum((not r["first_correct"]) and r["correct"] for r in revised)
         harm = sum(r["first_correct"] and not r["correct"] for r in revised)
         # did revisions change the answer at all? (the model may only edit its formula)
@@ -262,10 +299,14 @@ def analyze(split_dir):
         correct = np.array([r["correct"] for r in recs])
         cov = 1 - flagged.mean()
         sel = correct[~flagged].mean() if (~flagged).any() else float("nan")
-        st.update({"revised": len(revised), "repair": int(repair), "harm": int(harm),
+        sel_n = int((~flagged).sum())
+        sel_lo, sel_hi = wilson(int(correct[~flagged].sum()), sel_n)
+        st.update({"revision_replies": len(rev_pairs), "identical_revisions": int(identical),
+                   "revised": len(revised), "repair": int(repair), "harm": int(harm),
                    "answer_changed": int(changed), "later_right": int(later_right),
                    "base_error_rate": base,
-                   "coverage": float(cov), "selective_acc": float(sel),
+                   "coverage": float(cov), "selective_acc": float(sel), "selective_n": sel_n,
+                   "selective_lo": sel_lo, "selective_hi": sel_hi,
                    "acc": float(correct.mean())})
         agent_stats[name] = st
         lines.append(f"\nBase error rate of those answers: {base:.3f} (a useful detector has "
@@ -274,6 +315,8 @@ def analyze(split_dir):
                      f"harmed (right->wrong) {harm}. A revision changed the numerical answer on "
                      f"{changed} of them; on {later_right} a later attempt had the right answer "
                      f"when the first did not.")
+        lines.append(f"{identical} of {len(rev_pairs)} revision replies repeated the previous reply "
+                     f"character for character.")
         lines.append(f"Abstaining on flagged answers: coverage {cov:.3f}, accuracy on answered "
                      f"{fmt(sel)} (vs {correct.mean():.3f} answering all).")
 
@@ -310,7 +353,7 @@ def write_latex(split_dir, summary, paired, agent_stats, n, tolerance=None):
         t += ["\\begin{table}[t]\\centering",
               "\\caption{P versus each baseline, paired by problem: accuracy difference with "
               "paired-bootstrap 95\\% interval, discordant pairs, exact McNemar $p$ and "
-              "Holm-adjusted $p$.}", "\\label{tab:paired}\\small",
+              "Holm-adjusted $p$.}", "\\label{tab:paired}\\footnotesize\\setlength{\\tabcolsep}{3pt}",
               "\\begin{tabular}{@{}lcccccc@{}}", "\\toprule",
               "Baseline & $\\Delta$ & 95\\% CI & P only & B only & $p$ & $p_{\\mathrm{Holm}}$ \\\\",
               "\\midrule"]
@@ -320,21 +363,23 @@ def write_latex(split_dir, summary, paired, agent_stats, n, tolerance=None):
         t += ["\\bottomrule", "\\end{tabular}", "\\end{table}", ""]
     if agent_stats:
         t += ["\\begin{table}[t]\\centering",
-              "\\caption{The checks as error detectors on the agents' first attempts that "
+              "\\caption{The checks as error detectors on P's first attempts that "
               "produced an answer and a formula that ran: share of answers on which the signal "
-              "fired, precision (fired $\\Rightarrow$ wrong), recall (wrong $\\Rightarrow$ fired) "
-              "and lift (precision divided by the error rate of these answers; 1 = no better "
-              "than chance).}",
-              "\\label{tab:detect}\\small", "\\begin{tabular}{@{}llcccc@{}}", "\\toprule",
-              "Agent & Signal & Fires & Prec. & Rec. & Lift \\\\", "\\midrule"]
+              "fired, precision (fired $\\Rightarrow$ wrong), recall (share of wrong answers it "
+              "fired on), share of right answers it fired on, and lift (precision divided by the "
+              "error rate of these answers; 1 = no better than chance) with a bootstrap 95\\% "
+              "interval.}",
+              "\\label{tab:detect}\\footnotesize\\setlength{\\tabcolsep}{3pt}",
+              "\\begin{tabular}{@{}lcccccc@{}}", "\\toprule",
+              "Signal & Fires & Prec. & Rec. & F. right & Lift & 95\\% CI \\\\", "\\midrule"]
         # P only: the ablations share P's first reply on the test set (summary.md has all)
         for name in [m for m in ORDER if m in agent_stats and m == "P"]:
             base = agent_stats[name].get("base_error_rate", float("nan"))
             for label, d in agent_stats[name]["detectors"].items():
                 lift = d["precision"] / base if base and base == base else float("nan")
-                t.append(f"{name} & {label} & {d['fire_rate']:.2f} & {fmt(d['precision'], 2)} & "
-                         f"{fmt(d['recall'], 2)} & {fmt(lift, 2)} \\\\")
-            t.append("\\addlinespace")
+                t.append(f"{label} & {d['fire_rate']:.2f} & {fmt(d['precision'], 2)} & "
+                         f"{fmt(d['recall'], 2)} & {fmt(d.get('fire_on_right'), 2)} & {fmt(lift, 2)} & "
+                         f"[{fmt(d.get('lift_lo'), 2)}, {fmt(d.get('lift_hi'), 2)}] \\\\")
         t += ["\\bottomrule", "\\end{tabular}", "\\end{table}", ""]
     with open(os.path.join(split_dir, "tables.tex"), "w") as f:
         f.write("\n".join(t))
@@ -344,20 +389,53 @@ def write_latex(split_dir, summary, paired, agent_stats, n, tolerance=None):
 
 
 def plot(summary, path):
+    """Accuracy against tokens. Baselines and agent conditions differ in colour and marker
+    shape (so the figure also reads in grey); every point carries its name, and labels
+    that would overlap are pushed apart vertically."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(4.5, 3.2))
-    for name, s in summary.items():
-        is_agent = name.startswith("P")
-        ax.scatter(s["tokens"], s["acc"], s=40, color="#c0392b" if is_agent else "#2c3e50")
-        ax.annotate(name, (s["tokens"], s["acc"]), textcoords="offset points", xytext=(4, 4),
-                    fontsize=8)
-    ax.set_xlabel("tokens per problem (prompt + generated)")
-    ax.set_ylabel("accuracy")
-    ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(path, dpi=200)
+    ink, ink2, grid = "#191919", "#666666", "#e3e3e3"
+    styles = {False: ("#257de0", "o", "baselines"), True: ("#f47230", "s", "agent and ablations")}
+    fig, ax = plt.subplots(figsize=(3.5, 2.5))
+    for is_agent in (False, True):
+        pts = [(s["tokens"], 100 * s["acc"]) for name, s in summary.items()
+               if name.startswith("P") == is_agent]
+        if pts:
+            color, marker, label = styles[is_agent]
+            ax.scatter(*zip(*pts), s=30, color=color, marker=marker, label=label,
+                       edgecolors="white", linewidths=1.0, zorder=3)
+    ax.set_xlabel("tokens per problem (prompt + generated)", fontsize=8, color=ink)
+    ax.set_ylabel("accuracy (%)", fontsize=8, color=ink)
+    ax.tick_params(labelsize=7, colors=ink2)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(ink2)
+    ax.grid(color=grid, linewidth=0.6)
+    ax.set_axisbelow(True)
+    ys = [100 * s["acc"] for s in summary.values()]
+    ax.set_ylim(min(ys) - 4, max(ys) + 6)
+    ax.set_xlim(0, max(s["tokens"] for s in summary.values()) * 1.18)
+    ax.legend(fontsize=7, frameon=False, loc="lower right", handletextpad=0.3)
+    # direct labels, highest point first; move a label down while it overlaps a placed one
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    placed = []
+    for name, s in sorted(summary.items(), key=lambda kv: -kv[1]["acc"]):
+        dy = 3
+        for _ in range(12):
+            txt = ax.annotate(name, (s["tokens"], 100 * s["acc"]), textcoords="offset points",
+                              xytext=(5, dy), fontsize=7, color=ink, va="center")
+            box = txt.get_window_extent(renderer).expanded(1.05, 1.15)
+            if not any(box.overlaps(b) for b in placed):
+                break
+            txt.remove()
+            dy -= 8
+        placed.append(box)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
 
 
 def export_errors(split_dir, n_max=120):
