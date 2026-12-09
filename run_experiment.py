@@ -40,21 +40,23 @@ def cmd_prepare(args):
         log("downloading UGPhysics from Hugging Face ...")
         data.download(args.ugphysics)
     types = tuple(args.answer_types.split(","))
-    pool = data.load_pool(args.ugphysics, answer_types=types)
+    levels = data.EASY_LEVELS if args.slice == "easy" else None
+    pool = data.load_pool(args.ugphysics, answer_types=types, levels=levels)
+    log(f"slice: {args.slice} (levels {levels or 'all'})")
     log(f"English single-answer problems of type {','.join(types)}: {len(pool)}")
     log(f"by subject: {dict(Counter(p['subject'] for p in pool))}")
+    log(f"by level: {dict(Counter(p['level'] for p in pool))}")
     readable = [p for p in pool if unit_ok(p["unit"])]
     log(f"with a machine-readable unit (or none): {len(readable)}")
-    log(f"most common units: {Counter(clean_unit(p['unit']) for p in pool).most_common(15)}")
+    log(f"most common units: {Counter(clean_unit(p['unit']) for p in pool).most_common(12)}")
     bad = Counter(p["unit"] for p in pool if not unit_ok(p["unit"])).most_common(10)
-    log(f"unreadable units (dropped): {bad}")
+    log(f"unreadable units (dropped): {[u[:30] for u, _ in bad]}")
     dev, test = data.split(readable, args.n_dev, args.n_test)
     data.save_split(dev, test, args.data_dir)
     log(f"saved {len(dev)} dev and {len(test)} test problems to {args.data_dir}/")
     for p in dev[:3]:
-        log("sample: " + json.dumps({k: str(p[k])[:300] for k in
-                                     ("id", "problem", "answer", "unit", "answer_type")},
-                                    ensure_ascii=False))
+        log("sample: " + json.dumps({k: str(p[k])[:150] for k in
+                                     ("id", "answer", "unit", "level")}, ensure_ascii=False))
 
 
 def read_records(path: str) -> list[dict]:
@@ -142,6 +144,8 @@ def main():
     p.add_argument("--answer-types", default="NV")
     p.add_argument("--n-dev", type=int, default=64)
     p.add_argument("--n-test", type=int, default=256)
+    p.add_argument("--slice", default="all", choices=["all", "easy"],
+                   help="'easy' = pre-declared fallback if B0 < 15%% on dev")
     r = sub.add_parser("run")
     r.add_argument("--split", default="dev")
     r.add_argument("--methods", default="B0,B3,P")

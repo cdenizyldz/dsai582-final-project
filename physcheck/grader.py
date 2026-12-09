@@ -44,6 +44,8 @@ def _latex_to_plain(s: str) -> str:
     s = re.sub(r"\\(text|mathrm|operatorname)\{[^}]*\}", "", s)  # drop units written as text
     s = s.replace("\\left", "").replace("\\right", "").replace("\\!", "").replace("\\,", "")
     s = s.replace("−", "-").replace("\\approx", "=").replace("~", "")
+    s = re.sub(r"\^\s*\{?\s*\\circ\s*\}?", "", s).replace("°", "")  # 30^\circ -> 30
+    s = s.replace("\\%", "").replace("%", "")
     if "=" in s:  # "v = 3.2" -> "3.2"
         s = s.split("=")[-1]
     s = re.sub(r"(\d),(\d{3})", r"\1\2", s)  # 1,000 -> 1000
@@ -56,8 +58,12 @@ def _latex_to_plain(s: str) -> str:
     return s.strip()
 
 
-def parse_number(s: str | None) -> float | None:
-    """'3.2 \\times 10^{4}' -> 32000.0 ; returns None if not a number."""
+def parse_number(s: str | None, allow_unit: bool = True) -> float | None:
+    """'3.2 \\times 10^{4}' -> 32000.0 ; returns None if not a number.
+
+    With allow_unit, a trailing unit ("12.5 m/s") is ignored; gold answers are
+    parsed without it, so that a formula such as "2 g h" is not read as 2.
+    """
     if s is None:
         return None
     plain = _latex_to_plain(str(s))
@@ -72,6 +78,8 @@ def parse_number(s: str | None) -> float | None:
         return v.real
     except Exception:
         pass
+    if not allow_unit:
+        return None
     # a number followed by a unit, e.g. "3.2 m/s" or "4.5e3 J"
     m = re.match(r"\s*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)\s*[a-zA-Z°%]", plain)
     return float(m.group(1)) if m else None
@@ -122,5 +130,5 @@ def grade(pred_text: str | None, gold_text: str, answer_type: str) -> bool:
         return False
     gold = last_boxed(gold_text) or gold_text
     if answer_type == "NV":
-        return numbers_match(parse_number(pred_text), parse_number(gold))
+        return numbers_match(parse_number(pred_text), parse_number(gold, allow_unit=False))
     return expressions_match(pred_text, gold)

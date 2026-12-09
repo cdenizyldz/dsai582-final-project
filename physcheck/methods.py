@@ -18,6 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 
 from . import prompts as P
+import sympy
+
 from .grader import last_boxed, numbers_match, parse_number
 from .runner import AGENT_EPILOGUE, extract_agent_expr, run_python
 from .units import clean_unit, to_si
@@ -197,16 +199,44 @@ def pot_verify(items, llm, max_tokens=1536):
 
 
 # ---------------------------------------------------------------- P: the agent
+def _number(x) -> float:
+    """A plan value as a float; also accepts arithmetic such as 4*pi*10**-7."""
+    if isinstance(x, (int, float)) and not isinstance(x, bool):
+        return float(x)
+    v = complex(sympy.sympify(str(x).replace("^", "**")).evalf())
+    if abs(v.imag) > 1e-12:
+        raise ValueError("complex value")
+    return v.real
+
+
 def parse_plan(text: str) -> dict:
+    """Read the JSON plan, tolerating the slips a small model often makes:
+    arithmetic as values (2*10**3), comments, trailing commas."""
     raw = code_block(text, "json")
     if raw is None:
         m = re.search(r"\{.*\}", text, re.DOTALL)
         raw = m.group(0) if m else None
     if raw is None:
         raise ValueError("no JSON plan found")
+    raw = re.sub(r"(?m)\s+//.*$", "", raw)            # // comments
+    raw = re.sub(r",\s*([}\]])", r"\1", raw)         # trailing commas
+
+    def evaluate(m):
+        expr = m.group(2).strip()
+        try:
+            json.loads(expr)
+            return m.group(0)                        # already valid JSON
+        except ValueError:
+            pass
+        try:
+            return m.group(1) + repr(_number(expr))
+        except Exception:
+            return m.group(1) + json.dumps(expr)     # keep as a string; reported later
+    raw = re.sub(r'("value"\s*:\s*)([^"\s\[{][^,\n}]*)', evaluate, raw)
     plan = json.loads(raw)
     for key in ("knowns", "constants", "limits"):
-        plan.setdefault(key, [])
+        if not isinstance(plan.get(key), list):
+            plan[key] = []
     return plan
 
 
@@ -247,14 +277,27 @@ def evaluate_attempt(text: str, item: dict, use_dim: bool, use_lim: bool) -> dic
         out["errors"].append("the program failed: " + (run["stderr"].strip()[-600:] or "no output"))
         return out
     out["expr"] = result["expr"]
+    if result.get("free_symbols") == []:
+        out["errors"].append(
+            f"answer_expr is a plain number ({result['expr'][:40]}): the program inserted values. "
+            "Remove the numbers and the .subs() calls and write answer_expr in terms of the "
+            "plan's symbols only; the tools insert the values.")
 
     # symbol table from the plan (constants are not filled in silently: an
     # undeclared symbol is reported back to the agent)
     values, units = {}, {}
     for q in plan["constants"] + plan["knowns"]:
         try:
-            values[str(q["symbol"])] = to_si(float(q["value"]), q.get("unit"))
-            units[str(q["symbol"])] = str(q.get("unit") or "1")
+            name = str(q["symbol"])
+            try:
+                number = _number(q["value"])
+            except Exception:
+                out["errors"].append(
+                    f"the value of {name} must be a number given in the problem or a known "
+                    f"constant, not {q['value']!r}; derive other quantities in the program")
+                continue
+            values[name] = to_si(number, q.get("unit"))
+            units[name] = str(q.get("unit") or "1")
         except Exception as exc:
             out["errors"].append(f"cannot read the quantity {q}: {exc}")
     target = plan.get("target") if isinstance(plan.get("target"), dict) else {}

@@ -12,6 +12,9 @@ import os
 import random
 from collections import defaultdict
 
+from .grader import last_boxed, parse_number
+from .units import clean_unit
+
 SUBJECTS = ["ClassicalMechanics", "TheoreticalMechanics", "Thermodynamics",
             "ClassicalElectromagnetism", "Electrodynamics"]
 SEED = 2026705036
@@ -29,8 +32,17 @@ def _read_jsonl(path: str) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS) -> list[dict]:
-    """All eligible problems, each normalised to a small dict."""
+# Pre-declared fallback (proposal, Section 3): if B0 scores below 15 % on the
+# development items, the study uses this easier slice of UGPhysics instead.
+EASY_LEVELS = ("Knowledge Recall", "Laws Application")
+
+
+def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS, levels=None) -> list[dict]:
+    """All eligible problems, each normalised to a small dict.
+
+    Eligible: English, one answer of an allowed type, and for numerical answers a
+    gold answer that really is a number (some items labelled NV hold a formula).
+    """
     pool = []
     for subject in subjects:
         path = os.path.join(data_dir, subject, "en.jsonl")
@@ -50,9 +62,17 @@ def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS) -> list[di
                 if len(answers) != 1:
                     continue
                 answers = answers[0]
+            if "NV" in answer_types and atype == "NV" and parse_number(
+                    last_boxed(str(answers)) or str(answers), allow_unit=False) is None:
+                continue  # labelled numerical, but the gold answer is a formula
             unit = raw.get("unit") or ""
             if isinstance(unit, list):
                 unit = unit[0] if len(unit) == 1 else ""
+            if not clean_unit(str(unit)):  # "None", "\\text{None}", "" -> no unit given
+                unit = ""
+            level = str(raw.get("level") or "")
+            if levels and level not in levels:
+                continue
             pool.append({
                 "id": f"{subject}-{raw.get('index', i)}",
                 "subject": subject,
@@ -60,6 +80,7 @@ def load_pool(data_dir: str, answer_types=("NV",), subjects=SUBJECTS) -> list[di
                 "answer": str(answers),
                 "answer_type": atype,
                 "unit": str(unit),
+                "level": level,
                 "solution": raw.get("solution", ""),
             })
     return pool

@@ -14,11 +14,11 @@ case "$1" in
     pip install -q pint sympy huggingface_hub
     pip freeze | grep -i -E "^(vllm|torch|transformers|sympy|pint)==" | tee "$R/versions.txt"
     python -m pytest -q
-    [ -f data/test.jsonl ] || python run_experiment.py prepare
+    [ -f data/test.jsonl ] || python run_experiment.py prepare --slice "${SLICE:-all}"
     cp data/dev.jsonl data/test.jsonl "$R/"
     ;;
   smoke)
-    python run_experiment.py run --split dev --n 8 --methods B0,B3,P \
+    python run_experiment.py run --split dev --n 12 --methods B0,B3,P \
         --results /content/smoke --overwrite --model "$MODEL" --backend "$BACKEND"
     ;;
   dev)

@@ -33,7 +33,7 @@ All conditions share the model, problems, grader and token accounting.
 
 ## Data and grading
 
-UGPhysics (Xu et al., ICML 2025): English, single numerical answer, from Classical Mechanics, Theoretical Mechanics, Thermodynamics, Classical Electromagnetism and Electrodynamics. A stratified random split (seed 2026705036) gives 64 development and 256 test problems. The grader (`physcheck/grader.py`) accepts an answer within 1 % relative error.
+UGPhysics (Xu et al., ICML 2025): English, single numerical answer, from Classical Mechanics, Theoretical Mechanics, Thermodynamics, Classical Electromagnetism and Electrodynamics. Items labelled numerical whose gold answer is actually a formula are removed. A stratified random split (seed 2026705036) gives 64 development and 256 test problems. Pre-declared fallback (proposal, Section 3): if B0 scores below 15 % on the development set, the study switches to the easier slice of UGPhysics levels *Knowledge Recall* and *Laws Application* (`prepare --slice easy`). The grader (`physcheck/grader.py`) accepts an answer within 1 % relative error.
 
 ## Run it
 

@@ -47,28 +47,38 @@ POT_COMPARE = (
 # P: the proposed agent
 AGENT = """{problem}
 
-You solve this problem as an agent. Executable tools will check your work afterwards:
-a dimension checker and a limiting-case checker. Work in two steps.
+You solve this problem as an agent. After you answer, executable tools check your work:
+a dimension checker and a limiting-case checker. Reply with exactly two code blocks.
 
-STEP 1 - PLAN. Write one JSON object in a ```json block with these keys:
-  "knowns":    list of {{"symbol": str, "value": number, "unit": str}} for every given quantity,
-               converted to plain unit strings such as "kg", "m/s^2", "J", "K", "C", "1" (dimensionless);
-  "constants": list of {{"symbol": str, "value": number, "unit": str}} for any physical constants you use (e.g. g);
-  "target":    {{"symbol": str, "unit": {unit}}};
-  "principles": list of the physical laws you will apply;
-  "limits":    up to 3 limiting cases {{"symbol": str, "to": "0", "oo", a number or another symbol,
-               "expected": expression the RESULT must reduce to, "why": str}}.
-Symbol names must be valid Python identifiers (e.g. m1, v0, theta, k_B).
+1. PLAN: one ```json block with plain JSON (numbers written as decimals such as 0.0012 or
+6.0e4; no arithmetic, no comments):
+{{
+  "knowns": [{{"symbol": "m1", "value": 4.0, "unit": "kg"}}, ...],
+  "constants": [{{"symbol": "g", "value": 9.8, "unit": "m/s^2"}}, ...],
+  "target": {{"symbol": "a", "unit": {unit}}},
+  "principles": ["Newton's second law", ...],
+  "limits": [{{"symbol": "m2", "to": "0", "expected": "g", "why": "m1 falls freely"}}, ...]
+}}
+"knowns" lists every quantity given in the problem with the unit used in the problem;
+"constants" lists the physical constants you need; "limits" gives up to 3 cases saying what
+the RESULT must become when a symbol goes to "0", "oo", a number or another symbol.
+Symbols must be valid Python names (m1, v0, theta, k_B).
 
-STEP 2 - SOLVE. Write a Python program in a ```python block. Declare every symbol with
-sympy.symbols(..., positive=True), derive the result SYMBOLICALLY in terms of the symbols
-from "knowns" and "constants" only, and assign it to a variable named answer_expr.
-Do NOT insert numbers; the tools substitute the values from your plan."""
+2. SOLVE: one ```python block that derives the result symbolically with SymPy, like this:
+```python
+import sympy as sp
+m1, m2, g = sp.symbols('m1 m2 g', positive=True)
+a = (m1 - m2) * g / (m1 + m2)
+answer_expr = a
+```
+Rules for the program: use only symbols from the plan; never type a value from the problem
+into it, never call .subs() with values, and never convert units. The tools insert the values
+from your plan, convert them to SI units and convert the result to the target unit."""
 
 AGENT_REVISE = """The tools found problems with your solution:
 
 {report}
 
-Reconsider the plan and the derivation (a failed check can also mean that a declared unit
-or an expected limit was wrong). Reply again with BOTH a corrected ```json plan and a
-corrected ```python program that defines answer_expr."""
+Fix them. A failed check can also mean that a declared unit or an expected limit was wrong.
+Reply again with BOTH a corrected ```json plan and a corrected ```python program that
+defines answer_expr symbolically (no values, no .subs() with values, no unit conversions)."""

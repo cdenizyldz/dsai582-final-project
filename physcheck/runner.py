@@ -47,7 +47,8 @@ try:
 except NameError:
     raise SystemExit("ERROR: your code must define a variable named answer_expr")
 _r = sp.sympify(_r)
-print("__ANSWER_EXPR__" + _json.dumps({"expr": str(_r), "srepr": sp.srepr(_r)}))
+print("__ANSWER_EXPR__" + _json.dumps({"expr": str(_r), "srepr": sp.srepr(_r),
+                                       "free_symbols": sorted(str(s) for s in _r.free_symbols)}))
 """
 
 
