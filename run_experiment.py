@@ -102,6 +102,12 @@ def cmd_run(args):
         if name == "B1":
             k = choose_k(args.results) if args.k == "auto" else int(args.k)
             kwargs, tag = {"k": k}, "B1"
+        if name in ("P-D", "P-L", "P-0"):  # same first prompt as P: reuse P's first reply
+            firsts = {r["id"]: r["trace"][0] for r in read_records(os.path.join(out_dir, "P.jsonl"))
+                      if r.get("trace") and "completion_tokens" in r["trace"][0]}
+            if firsts:
+                kwargs = {"first_attempts": firsts}
+                log(f"{tag}: reusing P's first reply on {len(firsts)} problems")
         path = os.path.join(out_dir, f"{tag}.jsonl")
         if args.overwrite and os.path.exists(path):
             os.remove(path)

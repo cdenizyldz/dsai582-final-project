@@ -20,6 +20,7 @@ from collections import Counter
 from . import prompts as P
 import sympy
 
+from .llm import Generation
 from .grader import last_boxed, numbers_match, parse_number
 from .runner import AGENT_EPILOGUE, agent_prologue, extract_agent_expr, run_python
 from .units import WELL_KNOWN, clean_unit, to_si
@@ -391,8 +392,15 @@ def _rank(att: dict, use_dim: bool, use_lim: bool) -> tuple:
     return (1, int(dim_ok), int(lim_ok), int(agree))
 
 
-def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=3072):
-    """P (both checks), P-D (dimension only), P-L (limits only), P-0 (no checks)."""
+def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=3072,
+          first_attempts=None):
+    """P (both checks), P-D (dimension only), P-L (limits only), P-0 (no checks).
+
+    first_attempts: {problem id: {"text", "prompt_tokens", "completion_tokens"}}, the first
+    replies of another agent condition. All conditions send the same first prompt, so the
+    ablations reuse P's first reply (and count its tokens): they then differ only in which
+    checks trigger a revision and choose the answer.
+    """
     name = {(True, True): "P", (True, False): "P-D", (False, True): "P-L",
             (False, False): "P-0"}[(use_dim, use_lim)]
     recs = [new_record(it, name) for it in items]
@@ -401,14 +409,23 @@ def agent(items, llm, use_dim=True, use_lim=True, max_revisions=2, max_tokens=30
     active = list(range(len(items)))
     best = [None] * len(items)
     for attempt in range(max_revisions + 1):
-        outs = llm.chat([convs[i] for i in active], max_tokens=max_tokens)
+        reused = {i: (first_attempts or {}).get(items[i]["id"]) for i in active} if attempt == 0 else {}
+        reused = {i: c for i, c in reused.items() if c}
+        to_generate = [i for i in active if i not in reused]
+        generated = llm.chat([convs[i] for i in to_generate], max_tokens=max_tokens) if to_generate else []
+        by_index = dict(zip(to_generate, generated))
+        for i, c in reused.items():
+            by_index[i] = [Generation(c["text"], c.get("prompt_tokens", 0), c.get("completion_tokens", 0))]
+        outs = [by_index[i] for i in active]
         attempts = parallel(evaluate_attempt, [(gens[0].text, items[i], use_dim, use_lim)
                                                for i, gens in zip(active, outs)])
         still = []
         for i, gens, att in zip(active, outs, attempts):
             rec, text = recs[i], gens[0].text
             account(rec, gens)
-            rec["trace"].append({"attempt": attempt, "text": text, **att})
+            rec["trace"].append({"attempt": attempt, "text": text, "reused": i in reused,
+                                 "prompt_tokens": gens[0].prompt_tokens,
+                                 "completion_tokens": gens[0].completion_tokens, **att})
             # The answer changes only when the tools vouch for a later attempt more
             # strongly than for the one kept so far (ties keep the earlier answer).
             rank = _rank(att, use_dim, use_lim)

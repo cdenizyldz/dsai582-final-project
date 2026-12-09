@@ -131,3 +131,16 @@ def test_agent_angle_conversions_are_not_done_twice():
         code = f"```python\nimport sympy as sp\ndef answer(v, theta, g):\n    return {body}\n```"
         att = evaluate_attempt(plan + code, item, True, False)
         assert abs(att["value"] - 100 * 0.8660254 / 9.8) < 1e-4, (body, att["value"])
+
+
+def test_ablations_reuse_the_first_reply():
+    first = {ITEM["id"]: {"text": WRONG, "prompt_tokens": 100, "completion_tokens": 50}}
+    calls = []
+
+    def reply(conv, j):
+        calls.append(conv[-1]["content"])
+        return RIGHT
+    rec = run_method("P-L", [ITEM], ScriptedLLM(reply), first_attempts=first)[0]
+    assert rec["trace"][0]["reused"] and rec["trace"][0]["text"] == WRONG
+    assert len(calls) == 1 and "tools found problems" in calls[0]  # only the revision
+    assert rec["calls"] == 2 and rec["prompt_tokens"] >= 100
