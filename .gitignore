@@ -3,3 +3,10 @@ __pycache__/
 .pytest_cache/
 data/ugphysics/
 data/*.jsonl
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
