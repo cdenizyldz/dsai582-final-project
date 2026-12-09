@@ -20,6 +20,8 @@ import random
 import sys
 from collections import Counter
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -67,15 +69,49 @@ def sheet(wb, title, header, rows, widths, choice_col=None, choices=None):
     return ws
 
 
+def _around_box(text, width=260):
+    i = (text or "").rfind("\\boxed")
+    return text[-width:] if i < 0 else text[max(0, i - width):i + 60]
+
+
+def evidence(rec):
+    """The part of a stored run that shows where the final answer came from."""
+    method, trace = rec["method"], rec["trace"]
+    if method in ("B0", "B2"):
+        texts = [t for t in trace if isinstance(t, str) and "\\boxed" in t]
+        return _around_box(texts[-1] if texts else (trace[-1] if trace else ""))
+    if method == "B1":
+        from physcheck.grader import last_boxed
+        return "answers of the samples: " + ", ".join(str(last_boxed(t)) for t in trace)
+    if method in ("B3", "B4"):
+        runs = [t for t in trace if isinstance(t, dict)]
+        last = runs[-1] if runs else {}
+        run = last.get("run") if isinstance(last.get("run"), dict) else {}
+        return ("program output: " + (run.get("stdout") or "")[-200:] +
+                ("\nerror: " + (run.get("stderr") or "")[-200:] if run.get("stderr") else ""))
+    att = trace[rec.get("chosen_attempt") or 0] if trace else {}
+    return _around_box(att.get("text", ""))
+
+
 def make(results, out):
     os.makedirs(out, exist_ok=True)
     audit_csv = os.path.join(results, "dev", "grader_audit.csv")
     if os.path.exists(audit_csv):
         rows = read_csv(audit_csv)
+        recs = {}
+        for name in {r["condition"] for r in rows}:
+            path = os.path.join(results, "dev", f"{name}.jsonl")
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    recs[name] = {r["id"]: r for r in map(json.loads, f)}
+        for r in rows:
+            rec = recs.get(r["condition"], {}).get(r["id"])
+            if rec:
+                r["end_of_output"] = evidence(rec)
         wb = Workbook()
         wb.remove(wb.active)
         sheet(wb, "audit", ["row", "condition", "problem id", "gold answer", "model's final answer",
-                            "end of the model's output", "is the final answer correct? (yes/no/unsure)"],
+                            "where the answer comes from", "is the final answer correct? (yes/no/unsure)"],
               [[i + 1, r["condition"], r["id"], r["gold"], r["prediction"], r["end_of_output"], ""]
                for i, r in enumerate(rows)], [6, 10, 28, 22, 18, 70, 18], "G", ["yes", "no", "unsure"])
         g = wb.create_sheet("how to")
