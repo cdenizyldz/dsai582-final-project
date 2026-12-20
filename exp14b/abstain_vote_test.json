@@ -1,0 +1,43 @@
+{
+  "P_checks_pass": {
+    "answered": 37,
+    "correct": 15,
+    "n": 256
+  },
+  "B1_vote_ge5": {
+    "answered": 97,
+    "correct": 57
+  },
+  "B1_vote_ge1": {
+    "answered": 256,
+    "correct": 93
+  },
+  "B1_vote_ge2": {
+    "answered": 223,
+    "correct": 92
+  },
+  "B1_vote_ge3": {
+    "answered": 182,
+    "correct": 83
+  },
+  "B1_vote_ge4": {
+    "answered": 135,
+    "correct": 70
+  },
+  "B1_vote_ge6": {
+    "answered": 73,
+    "correct": 50
+  },
+  "B1_vote_ge7": {
+    "answered": 55,
+    "correct": 41
+  },
+  "B1_vote_ge8": {
+    "answered": 38,
+    "correct": 30
+  },
+  "matched_coverage": {
+    "n": 37,
+    "expected_acc": 0.7894736842105263
+  }
+}
