@@ -3,7 +3,7 @@
   python scripts/demo.py tools
       The two physics checks and the grader on a small example (Atwood machine).
       No GPU and no data needed.
-  python scripts/demo.py replay --file results/test/P.jsonl --id Thermodynamics-3248
+  python scripts/demo.py replay --file results/test/P.jsonl --id Electrodynamics-465
       Runs the tools again on the model replies stored in a result file and shows,
       attempt by attempt, what the tools found and the report the model received.
       No GPU needed. Without --id it lists the problems in the file.

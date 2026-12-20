@@ -1,9 +1,11 @@
-sympy>=1.13
-pint>=0.24
-numpy
-matplotlib
-pytest
-huggingface_hub
+# versions used for the stored results in brackets (GPU packages: results/versions.txt)
+sympy==1.14.0        # (1.14.0) symbolic formulas, limits
+pint>=0.24,<0.27     # (0.26.2) unit parsing
+numpy                # (2.5.3)
+matplotlib           # (3.11.2)
+openpyxl>=3.1        # (3.1.5) labelling sheets
+pytest               # (9.1.1)
+huggingface_hub      # (2.8.0) dataset download, GPU runs only
 # GPU machine only:
 # vllm            (fast backend, default)
 # transformers    (fallback backend: --backend hf)

@@ -59,8 +59,13 @@ The checked agent did not beat chain of thought (P − B0 = −5.1 points, 95% C
 
 ## Run it
 
+`scripts/stage.sh` and vLLM need an NVIDIA GPU (the runs used a Colab T4). On a laptop
+without a GPU, install only `pip install -r requirements.txt` and use `pytest`, the
+demonstrations below and `python analyze.py --split test --results results`: they work from
+the stored replies in `results/`.
+
 ```bash
-pip install -r requirements.txt vllm
+pip install -r requirements.txt vllm   # GPU machine
 python -m pytest -q                 # 30 unit and end-to-end tests with a fake model (no GPU needed)
 bash scripts/stage.sh setup         # packages, tests, download UGPhysics, make the split
 bash scripts/stage.sh smoke         # 12 problems, three conditions
@@ -73,7 +78,7 @@ python analyze.py --split test      # tables, statistics and figure from the sav
 
 ```bash
 python scripts/demo.py tools                     # both checks and the grader on an Atwood machine
-python scripts/demo.py replay --file results/test/P.jsonl --id <problem id>
+python scripts/demo.py replay --file results/test/P.jsonl --id Electrodynamics-465
                                                  # re-run the tools on stored agent replies, attempt by attempt
 python scripts/demo.py agent --split dev --n 1   # live agent on one problem (GPU + vLLM)
 ```
