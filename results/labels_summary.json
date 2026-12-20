@@ -336,5 +336,40 @@
       "either": 1,
       "P_correct": 0
     }
-  }
+  },
+  "relabels": {
+    "ClassicalElectromagnetism-460": "other",
+    "Thermodynamics-2901": "principle or model",
+    "Electrodynamics-338": "principle or model",
+    "ClassicalMechanics-1745": "other",
+    "ClassicalElectromagnetism-405": "other",
+    "ClassicalElectromagnetism-199": "principle or model",
+    "ClassicalMechanics-2003": "misreading",
+    "Electrodynamics-194": "principle or model",
+    "ClassicalElectromagnetism-47": "other",
+    "ClassicalElectromagnetism-63": "principle or model",
+    "Electrodynamics-296": "principle or model",
+    "Thermodynamics-3691": "setup or sign",
+    "ClassicalElectromagnetism-519": "setup or sign",
+    "ClassicalElectromagnetism-307": "principle or model",
+    "Thermodynamics-3363": "principle or model",
+    "ClassicalElectromagnetism-410": "arithmetic",
+    "Thermodynamics-3349": "principle or model",
+    "TheoreticalMechanics-1896": "principle or model",
+    "Thermodynamics-2880": "principle or model",
+    "Thermodynamics-3781": "algebra",
+    "Thermodynamics-3587": "setup or sign",
+    "Thermodynamics-3289": "algebra",
+    "ClassicalMechanics-2166": "setup or sign",
+    "ClassicalElectromagnetism-304": "other",
+    "Thermodynamics-2884": "principle or model",
+    "Thermodynamics-3307": "principle or model",
+    "Thermodynamics-3431": "principle or model",
+    "TheoreticalMechanics-2034": "principle or model",
+    "ClassicalMechanics-2253": "other",
+    "ClassicalElectromagnetism-482": "principle or model"
+  },
+  "NRelabel": 30,
+  "RelabelAgree": "80\\%",
+  "RelabelKappa": "0.70"
 }

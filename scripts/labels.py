@@ -241,7 +241,7 @@ def score(results, out):
              "\\caption{Hand-labelled error types of wrong chain-of-thought (B0) answers, and how often "
              "the agent's checks could run (Checked) and fired on the same problems (first attempt of P), "
              "and how many of them P answered correctly.}",
-             "\\label{tab:taxonomy}\\small", "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
+             "\\label{tab:taxonomy}\\small\\setlength{\\tabcolsep}{3.5pt}", "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
              "Error type & $n$ & Checked & Dim. fired & Limit fired & P right \\\\", "\\midrule"]
         for name in ERROR_TYPES:
             c = summary["by_type"].get(name)
